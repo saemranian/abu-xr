@@ -480,21 +480,53 @@ class UDPStreamingManager: ObservableObject {
     }
     
     private var openTrackSequence: UInt32 = 0
-    
+
+    private func decodeBcdPair(_ byteVal: UInt32) -> Int {
+        let tens = Int((byteVal >> 4) & 0xF)
+        let ones = Int(byteVal & 0xF)
+        return tens * 10 + ones
+    }
+
     private func formatOpenTrackIO(x: Double, y: Double, z: Double, yaw: Double, pitch: Double, roll: Double, focalLength: Double = 24.0, k1: Double = 0.0, k2: Double = 0.0, videoCodec: String = "H.264", newPoints: [RawPoint3D]? = nil, isMappingActive: Bool = true) -> Data {
         let stamp = AbuClockKitBridge.shared.stampMonotonicNanoseconds(AbuClockKitBridge.currentMachNanoseconds())
         let timestamp = max((Double(stamp.disciplinedTaiNanoseconds) * 1.0e-9) - AbuClockKitBridge.taiMinusUtcSeconds, Date().timeIntervalSince1970)
         let taiSec = stamp.disciplinedTaiNanoseconds / 1_000_000_000
         let taiNsec = stamp.disciplinedTaiNanoseconds % 1_000_000_000
         let bcd = stamp.bcdTimecode
-        let hh = Int(((bcd >> 28) & 0xF) * 10 + ((bcd >> 24) & 0xF))
-        let mm = Int(((bcd >> 20) & 0xF) * 10 + ((bcd >> 16) & 0xF))
-        let ss = Int(((bcd >> 12) & 0xF) * 10 + ((bcd >> 8) & 0xF))
-        let ff = Int(((bcd >> 4) & 0xF) * 10 + (bcd & 0xF))
+        let hh = decodeBcdPair(bcd >> 24)
+        let mm = decodeBcdPair(bcd >> 16)
+        let ss = decodeBcdPair(bcd >> 8)
+        let ff = decodeBcdPair(bcd)
         let leverArmApplied = (abs(RigSettings.leverArmX) > 0.0001 || abs(RigSettings.leverArmY) > 0.0001 || abs(RigSettings.leverArmZ) > 0.0001)
         let originApplied = (abs(RigSettings.originOffsetX) > 0.0001 || abs(RigSettings.originOffsetY) > 0.0001 || abs(RigSettings.originOffsetZ) > 0.0001 || abs(RigSettings.originOffsetYaw) > 0.0001)
-        
+
         openTrackSequence += 1
+        let timecodeDict: [String: Any] = [
+            "hours": hh,
+            "minutes": mm,
+            "seconds": ss,
+            "frame": ff,
+            "subframe": Int((stamp.subframePhase * 1000.0).rounded()),
+            "drop_frame": stamp.dropFrame
+        ]
+        let timingDict: [String: Any] = [
+            "mode": "PTP_SMPTE_ST2059_2",
+            "sample_timestamp_tai_sec": taiSec,
+            "sample_timestamp_tai_nsec": taiNsec,
+            "timecode": timecodeDict,
+            "frame_rate_num": stamp.fpsNum,
+            "frame_rate_denom": stamp.fpsDen
+        ]
+        let transformEntry: [String: Any] = [
+            "translation": ["x": x, "y": y, "z": z],
+            "rotation": ["yaw": yaw, "pitch": pitch, "roll": roll]
+        ]
+        let lensDict: [String: Any] = [
+            "focalLength": focalLength,
+            "focusDistance": 1.5,
+            "k1": k1,
+            "k2": k2
+        ]
         var json: [String: Any] = [
             "protocol_version": "1.0.0",
             "version": "1.0",
@@ -511,33 +543,9 @@ class UDPStreamingManager: ObservableObject {
             "thermalState": getThermalStateString(),
             "leverArmApplied": leverArmApplied,
             "originApplied": originApplied,
-            "timing": [
-                "mode": "PTP_SMPTE_ST2059_2",
-                "sample_timestamp_tai_sec": taiSec,
-                "sample_timestamp_tai_nsec": taiNsec,
-                "timecode": [
-                    "hours": hh,
-                    "minutes": mm,
-                    "seconds": ss,
-                    "frame": ff,
-                    "subframe": Int((stamp.subframePhase * 1000.0).rounded()),
-                    "drop_frame": stamp.dropFrame
-                ],
-                "frame_rate_num": stamp.fpsNum,
-                "frame_rate_denom": stamp.fpsDen
-            ],
-            "transforms": [
-                [
-                    "translation": ["x": x, "y": y, "z": z],
-                    "rotation": ["yaw": yaw, "pitch": pitch, "roll": roll]
-                ]
-            ],
-            "lens": [
-                "focalLength": focalLength,
-                "focusDistance": 1.5,
-                "k1": k1,
-                "k2": k2
-            ],
+            "timing": timingDict,
+            "transforms": [transformEntry],
+            "lens": lensDict,
             "videoCodec": videoCodec
         ]
         if let pts = newPoints, !pts.isEmpty {
