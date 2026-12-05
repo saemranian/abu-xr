@@ -24,6 +24,7 @@ struct AbuXRWebOverlayBridgeView: UIViewRepresentable {
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
         webView.scrollView.isScrollEnabled = false
+        webView.scrollView.bounces = false
         webView.navigationDelegate = context.coordinator
         context.coordinator.onLoadFinished = { [weak webView] in
             if let webView {

@@ -261,6 +261,19 @@ final class AbuXRSessionCoordinator: ObservableObject {
                 )
             }
 
+            if parts.count == 3 && parts[0] == "abuview" && parts[1] == "view" {
+                return AbuXRLaunchTarget(
+                    pageId: parts[2],
+                    origin: origin,
+                    username: "abutwin-local",
+                    directUsdzURL: query["usdz"].flatMap { URL(string: $0) },
+                    localFileURL: nil,
+                    title: title,
+                    scaleMode: scaleMode,
+                    meshArTest: query["meshArTest"]
+                )
+            }
+
             if parts.count >= 4 && parts[0] == "abuview" && parts[1] == "view" {
                 return AbuXRLaunchTarget(
                     pageId: parts[3],

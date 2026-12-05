@@ -66,6 +66,11 @@ final class AbuXRSceneController: ObservableObject {
     private var activeLoadTask: Task<Void, Never>?
     private var isTimelinePlaying = true
     private var isPaused = false
+    private var currentScale: Float = 1.0
+    private var currentYaw: Float = 0.0
+    private var gestureBaseScale: Float = 1.0
+    private var gestureBaseYaw: Float = 0.0
+    private var panBaseTranslation: SIMD3<Float> = .zero
 
     func attachARView(_ view: ARView) {
         self.arView = view
@@ -87,14 +92,13 @@ final class AbuXRSceneController: ObservableObject {
         let config = ARWorldTrackingConfiguration()
         config.planeDetection = [.horizontal, .vertical]
         config.environmentTexturing = .automatic
-        if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
-            config.sceneReconstruction = .mesh
-        }
-        if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
-            config.frameSemantics.insert(.personSegmentationWithDepth)
-        }
-
         if occlusionEnabled {
+            if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
+                config.sceneReconstruction = .mesh
+            }
+            if ARWorldTrackingConfiguration.supportsFrameSemantics(.personSegmentationWithDepth) {
+                config.frameSemantics.insert(.personSegmentationWithDepth)
+            }
             arView.environment.sceneUnderstanding.options.insert([.occlusion, .receivesLighting])
         } else {
             arView.environment.sceneUnderstanding.options.remove([.occlusion, .receivesLighting])
@@ -119,13 +123,7 @@ final class AbuXRSceneController: ObservableObject {
 
     func toggleOcclusion() {
         occlusionEnabled.toggle()
-        if let arView {
-            if occlusionEnabled {
-                arView.environment.sceneUnderstanding.options.insert([.occlusion, .receivesLighting])
-            } else {
-                arView.environment.sceneUnderstanding.options.remove([.occlusion, .receivesLighting])
-            }
-        }
+        configureARSession(resetTracking: false)
         pushStateToWebOverlay()
     }
 
@@ -133,10 +131,10 @@ final class AbuXRSceneController: ObservableObject {
         scaleMode = mode
         if let container = manipulationContainer {
             if mode == .oneToOne {
+                currentScale = 1.0
                 container.scale = SIMD3<Float>(repeating: 1.0)
             }
         }
-        installContainerGestures()
         pushStateToWebOverlay()
     }
 
@@ -284,7 +282,6 @@ final class AbuXRSceneController: ObservableObject {
         let container = ModelEntity()
         container.name = "AbuXRManipulationRoot"
         container.addChild(loadedEntity)
-        container.generateCollisionShapes(recursive: true)
 
         let anchor = AnchorEntity(plane: .horizontal, classification: .any, minimumBounds: [0.15, 0.15])
         anchor.addChild(container)
@@ -295,12 +292,13 @@ final class AbuXRSceneController: ObservableObject {
         self.rootAnchor = anchor
         self.manipulationContainer = container
         self.modelRootEntity = loadedEntity
+        self.currentScale = 1.0
+        self.currentYaw = 0.0
         self.hasActiveScene = true
         self.isPlaced = true
         self.trackingStatus = "Anchored"
 
         indexLayerEntities(loadedEntity: loadedEntity, manifestLayers: manifestLayers)
-        installContainerGestures()
 
         loadedEntity.availableAnimations.forEach { anim in
             loadedEntity.playAnimation(anim.repeat())
@@ -336,15 +334,78 @@ final class AbuXRSceneController: ObservableObject {
     }
 
     private func installContainerGestures() {
-        guard let arView, let container = manipulationContainer else { return }
-        for gr in (arView.gestureRecognizers ?? []) where gr is EntityGestureRecognizer {
-            arView.removeGestureRecognizer(gr)
+        // Unified ARView pinch/rotation/pan recognizers in AbuXRRealityKitContainer
+        // drive both polygon meshes and iOS 27 3D Gaussian Splats without collision boxes.
+    }
+
+    func handlePinch(scale: CGFloat, state: UIGestureRecognizer.State) {
+        guard let container = manipulationContainer else { return }
+        switch state {
+        case .began:
+            gestureBaseScale = max(0.05, currentScale)
+        case .changed, .ended:
+            if scaleMode == .oneToOne {
+                scaleMode = .fit
+            }
+            let clamped = max(0.05, min(25.0, gestureBaseScale * Float(scale)))
+            currentScale = clamped
+            container.scale = SIMD3<Float>(repeating: clamped)
+            if state == .ended {
+                pushStateToWebOverlay()
+            }
+        default:
+            break
         }
-        if scaleMode == .oneToOne {
-            arView.installGestures([.translation, .rotation], for: container)
-        } else {
-            arView.installGestures([.translation, .rotation, .scale], for: container)
+    }
+
+    func handleRotation(radians: CGFloat, state: UIGestureRecognizer.State) {
+        guard let container = manipulationContainer else { return }
+        switch state {
+        case .began:
+            gestureBaseYaw = currentYaw
+        case .changed, .ended:
+            currentYaw = gestureBaseYaw - Float(radians)
+            container.orientation = simd_quatf(angle: currentYaw, axis: [0, 1, 0])
+        default:
+            break
         }
+    }
+
+    func handlePan(translation: CGPoint, location: CGPoint, state: UIGestureRecognizer.State, in view: ARView) {
+        guard let container = manipulationContainer else { return }
+        if state == .began {
+            panBaseTranslation = container.position
+        }
+        if let result = view.raycast(from: location, allowing: .estimatedPlane, alignment: .horizontal).first,
+           let anchor = rootAnchor {
+            let worldTarget = SIMD3<Float>(
+                result.worldTransform.columns.3.x,
+                result.worldTransform.columns.3.y,
+                result.worldTransform.columns.3.z
+            )
+            let anchorPos = anchor.position(relativeTo: nil)
+            container.position = SIMD3<Float>(
+                worldTarget.x - anchorPos.x,
+                worldTarget.y - anchorPos.y,
+                worldTarget.z - anchorPos.z
+            )
+            if state == .ended {
+                trackingStatus = "Anchored"
+                pushStateToWebOverlay()
+            }
+            return
+        }
+        guard let cam = view.session.currentFrame?.camera else { return }
+        let right = SIMD3<Float>(cam.transform.columns.0.x, 0, cam.transform.columns.0.z)
+        let forward = SIMD3<Float>(-cam.transform.columns.2.x, 0, -cam.transform.columns.2.z)
+        let rLen = simd_length(right)
+        let fLen = simd_length(forward)
+        let rNorm = rLen > 1e-4 ? right / rLen : SIMD3<Float>(1, 0, 0)
+        let fNorm = fLen > 1e-4 ? forward / fLen : SIMD3<Float>(0, 0, -1)
+        let sensitivity: Float = 0.0022
+        let dx = Float(translation.x) * sensitivity
+        let dz = Float(-translation.y) * sensitivity
+        container.position = panBaseTranslation + rNorm * dx + fNorm * dz
     }
 
     private func indexLayerEntities(loadedEntity: Entity, manifestLayers: [AbuXRLayerItem]) {
@@ -421,13 +482,6 @@ final class AbuXRSceneController: ObservableObject {
 
     func handleTap(at point: CGPoint) {
         guard let arView else { return }
-        if let hitEntity = arView.entity(at: point) {
-            hitEntity.isEnabled.toggle()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                hitEntity.isEnabled = true
-            }
-            return
-        }
         if let result = arView.raycast(from: point, allowing: .estimatedPlane, alignment: .horizontal).first {
             moveRootAnchor(to: result.worldTransform)
             trackingStatus = "Anchored"

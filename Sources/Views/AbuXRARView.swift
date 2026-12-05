@@ -20,18 +20,21 @@ struct AbuXRARView: View {
             AbuXRRealityKitContainer(sceneController: sceneController)
                 .ignoresSafeArea()
 
-            // Transparent Abu Page Web Overlay HUD (renders over RealityKit when launched from an Abu Page)
+            // Transparent Abu Page Web Overlay strip (bottom-only so pinch/rotate/pan on ARView are unobstructed)
             if let overlayURL = sceneController.webOverlayURL, sceneController.hasActiveScene {
-                AbuXRWebOverlayBridgeView(
-                    url: overlayURL,
-                    onAttachWebView: { webView in
-                        sceneController.attachOverlayWebView(webView)
-                    },
-                    onCommand: { command in
-                        sceneController.handleWebCommand(command)
-                    }
-                )
-                .ignoresSafeArea()
+                VStack(spacing: 0) {
+                    Spacer(minLength: 0)
+                    AbuXRWebOverlayBridgeView(
+                        url: overlayURL,
+                        onAttachWebView: { webView in
+                            sceneController.attachOverlayWebView(webView)
+                        },
+                        onCommand: { command in
+                            sceneController.handleWebCommand(command)
+                        }
+                    )
+                    .frame(height: 68)
+                }
             }
 
             if sceneController.hasActiveScene {
@@ -177,14 +180,14 @@ struct AbuXRARView: View {
                     HStack(spacing: 5) {
                         Image(systemName: sceneController.occlusionEnabled ? "eye.fill" : "eye.slash")
                             .font(.system(size: 12, weight: .semibold))
-                        Text("LiDAR")
+                        Text(sceneController.occlusionEnabled ? "LiDAR On" : "LiDAR Off")
                             .font(.system(size: 12, weight: .semibold))
                     }
-                    .foregroundColor(sceneController.occlusionEnabled ? ProTheme.accent : ProTheme.textSecondary)
+                    .foregroundColor(sceneController.occlusionEnabled ? ProTheme.inkOnAccent : ProTheme.textSecondary)
                     .padding(.horizontal, 12)
                     .frame(height: 36)
-                    .background(ProTheme.pillFill, in: Capsule())
-                    .overlay(Capsule().stroke(ProTheme.borderSubtle, lineWidth: 1))
+                    .background(sceneController.occlusionEnabled ? ProTheme.accent : ProTheme.pillFill, in: Capsule())
+                    .overlay(Capsule().stroke(sceneController.occlusionEnabled ? ProTheme.accent : ProTheme.borderSubtle, lineWidth: 1))
                 }
 
                 if !sceneController.layers.isEmpty {
@@ -221,7 +224,7 @@ struct AbuXRARView: View {
                     .overlay(Capsule().stroke(ProTheme.borderSubtle, lineWidth: 1))
                 }
             }
-            .padding(.bottom, sceneController.webOverlayURL == nil ? 16 : 92)
+            .padding(.bottom, sceneController.webOverlayURL == nil ? 16 : 82)
         }
     }
 
@@ -476,6 +479,20 @@ private struct AbuXRRealityKitContainer: UIViewRepresentable {
         let arView = ARView(frame: .zero)
         arView.automaticallyConfigureSession = false
 
+        let pinch = UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePinch(_:)))
+        pinch.delegate = context.coordinator
+        arView.addGestureRecognizer(pinch)
+
+        let rotation = UIRotationGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleRotation(_:)))
+        rotation.delegate = context.coordinator
+        arView.addGestureRecognizer(rotation)
+
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        pan.minimumNumberOfTouches = 1
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        arView.addGestureRecognizer(pan)
+
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handleTap(_:)))
         arView.addGestureRecognizer(tap)
 
@@ -489,11 +506,43 @@ private struct AbuXRRealityKitContainer: UIViewRepresentable {
         Coordinator(sceneController: sceneController)
     }
 
-    final class Coordinator: NSObject {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         private weak var sceneController: AbuXRSceneController?
 
         init(sceneController: AbuXRSceneController) {
             self.sceneController = sceneController
+        }
+
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer) -> Bool {
+            let isPinchOrRotateA = gestureRecognizer is UIPinchGestureRecognizer || gestureRecognizer is UIRotationGestureRecognizer
+            let isPinchOrRotateB = otherGestureRecognizer is UIPinchGestureRecognizer || otherGestureRecognizer is UIRotationGestureRecognizer
+            return isPinchOrRotateA && isPinchOrRotateB
+        }
+
+        @objc func handlePinch(_ recognizer: UIPinchGestureRecognizer) {
+            let scale = recognizer.scale
+            let state = recognizer.state
+            Task { @MainActor in
+                sceneController?.handlePinch(scale: scale, state: state)
+            }
+        }
+
+        @objc func handleRotation(_ recognizer: UIRotationGestureRecognizer) {
+            let rotation = recognizer.rotation
+            let state = recognizer.state
+            Task { @MainActor in
+                sceneController?.handleRotation(radians: rotation, state: state)
+            }
+        }
+
+        @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            guard let arView = recognizer.view as? ARView else { return }
+            let translation = recognizer.translation(in: arView)
+            let location = recognizer.location(in: arView)
+            let state = recognizer.state
+            Task { @MainActor in
+                sceneController?.handlePan(translation: translation, location: location, state: state, in: arView)
+            }
         }
 
         @objc func handleTap(_ recognizer: UITapGestureRecognizer) {
