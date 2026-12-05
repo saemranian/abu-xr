@@ -35,5 +35,5 @@ Every code edit to the **Windows Workstation (`win`)**, **iOS App (`ios`)**, or 
 | `2026-10-18 13:45:35` | **Windows Workstation (DesktopSync)** | `v0.1.1.2` | `#105` | Fix 4K High-DPI window/font/button scaling to match Abu Clock and unify green 'A' app icon across Desktop, UE5, and iOS |
 | `2026-10-18 13:45:35` | **iOS App (Abu Track & Scan)** | `v0.0.8.1` | `#105` | Fix 4K High-DPI window/font/button scaling to match Abu Clock and unify green 'A' app icon across Desktop, UE5, and iOS |
 | `2026-10-18 13:45:35` | **UE5 Plugin (LiveLinkAbuTrack)** | `v0.0.0.5` | `#5` | Fix 4K High-DPI window/font/button scaling to match Abu Clock and unify green 'A' app icon across Desktop, UE5, and iOS |
-| `2026-12-05 15:05:46` | **Windows Workstation (Abu XR)** | `v0.2.0.0` | `#106` | Rebrand to Abu XR Swiss Minimalist Workstation + UE5/Omniverse Composite Monitor presets |
-| `2026-12-05 15:05:46` | **iOS App (Abu XR)** | `v0.1.0.0` | `#106` | Rebrand to Abu XR + Native RealityKit Mesh AR + Universal Link/Custom Scheme handoff + 4-tab Swiss UI redesign |
+| `2026-12-05 15:05:46` | **Windows Workstation (Abu XR)** | `v0.1.1.3` | `#106` | Rebrand to Abu XR Swiss Minimalist Workstation + UE5/Omniverse Composite Monitor presets |
+| `2026-12-05 15:05:46` | **iOS App (Abu XR)** | `v0.0.8.2` | `#106` | Rebrand to Abu XR + Native RealityKit Mesh AR + Universal Link/Custom Scheme handoff + 4-tab Swiss UI redesign |

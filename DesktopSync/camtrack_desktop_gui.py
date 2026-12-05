@@ -91,7 +91,7 @@ except ImportError:
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
     from mpl_toolkits.mplot3d import Axes3D
 
-# Abu XR — Minimalist Swiss Carbon Dark Design System (v0.2.0.0)
+# Abu XR — Minimalist Swiss Carbon Dark Design System (v0.1.1.3)
 BG_COLOR = "#09090B"        # Deep matte carbon canvas background
 SURFACE_BG = "#111113"      # Left navigation rail & top header bar
 CARD_BG = "#16161A"         # Elevated card surface
@@ -499,8 +499,8 @@ class CamTrackDesktopApp:
             self.app_version_str = f"v{VERSION}"
             title_suffix = f" — v{VERSION} (Build {BUILD})"
         except ImportError:
-            self.app_version_str = "v0.2.0.0"
-            title_suffix = " — v0.2.0.0"
+            self.app_version_str = "v0.1.1.3"
+            title_suffix = " — v0.1.1.3"
             
         self.root.title(f"Abu XR — Workstation{title_suffix}")
         
@@ -1290,7 +1290,7 @@ class CamTrackDesktopApp:
 
         tk.Label(
             brand_frame,
-            text=getattr(self, "app_version_str", "v0.2.0.0"),
+            text=getattr(self, "app_version_str", "v0.1.1.3"),
             bg=FIELD_BG,
             fg=TEXT_MUTED,
             font=("Consolas", 10),

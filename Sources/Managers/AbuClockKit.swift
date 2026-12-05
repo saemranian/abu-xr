@@ -32,6 +32,21 @@ public struct OpticalMidpointStamp: Sendable, Codable {
     public let captureFilename: String
 }
 
+/// Compact optical exposure-midpoint timing sample consumed by video/motion streaming pipelines.
+public struct AbuClockSample: Sendable, Codable {
+    public let taiNs: UInt64
+    public let bcdTimecode: UInt32
+    public let smpteString: String
+    public let utcSeconds: Double
+
+    public init(taiNs: UInt64, bcdTimecode: UInt32, smpteString: String, utcSeconds: Double) {
+        self.taiNs = taiNs
+        self.bcdTimecode = bcdTimecode
+        self.smpteString = smpteString
+        self.utcSeconds = utcSeconds
+    }
+}
+
 /// 6DoF camera tracking pose from ARKit (`ARFrame.camera.transform`) paired with optical lens data.
 public struct AbuTrackPose6DoF: Sendable, Codable {
     public let cameraId: UInt8
@@ -261,6 +276,33 @@ public final class AbuClockKitBridge: ObservableObject {
             hostMonoNs: hostMonoNs,
             sensorOverride: sensorOverride,
             fileExtension: fileExtension
+        )
+    }
+
+    /// Returns a current disciplined `AbuClockSample` for live RTP / telemetry frames.
+    public func now() -> AbuClockSample {
+        let stamp = stampMonotonicNanoseconds(Self.currentMachNanoseconds())
+        let utcSec = max((Double(stamp.disciplinedTaiNanoseconds) * 1.0e-9) - Self.taiMinusUtcSeconds, Date().timeIntervalSince1970)
+        return AbuClockSample(
+            taiNs: stamp.disciplinedTaiNanoseconds,
+            bcdTimecode: stamp.bcdTimecode,
+            smpteString: stamp.smpteTimecode,
+            utcSeconds: utcSec
+        )
+    }
+
+    /// Returns an `AbuClockSample` shifted back to the rolling-shutter optical exposure midpoint.
+    public func sampleAtExposureMidpoint(exposureDurationSec: Double) -> AbuClockSample {
+        let monoNow = Self.currentMachNanoseconds()
+        let halfExpNs = UInt64(max(0.0, exposureDurationSec) * 0.5 * 1_000_000_000.0)
+        let midpointMono = monoNow > halfExpNs ? (monoNow - halfExpNs) : 0
+        let stamp = stampMonotonicNanoseconds(midpointMono)
+        let utcSec = max((Double(stamp.disciplinedTaiNanoseconds) * 1.0e-9) - Self.taiMinusUtcSeconds, Date().timeIntervalSince1970)
+        return AbuClockSample(
+            taiNs: stamp.disciplinedTaiNanoseconds,
+            bcdTimecode: stamp.bcdTimecode,
+            smpteString: stamp.smpteTimecode,
+            utcSeconds: utcSec
         )
     }
 
