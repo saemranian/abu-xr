@@ -6,7 +6,7 @@ import subprocess
 if sys.platform == "win32":
     try:
         import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AbuStudio.TrackAndScan.Workstation")
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AbuStudio.AbuXR.Workstation")
     except Exception:
         pass
     try:
@@ -91,20 +91,20 @@ except ImportError:
     from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
     from mpl_toolkits.mplot3d import Axes3D
 
-# Abu Studio — Minimalist Precision Dark Design System (v0.1.2.0)
-BG_COLOR = "#0B0D12"        # Deep matte carbon canvas background
-SURFACE_BG = "#10131A"      # Left navigation rail & top studio header bar
-CARD_BG = "#151922"         # Elevated card surface
-FIELD_BG = "#1C2230"        # Recessed input, pill, and list surface
-HOVER_BG = "#252D3F"        # Subtle interactive hover state
-BORDER_COLOR = "#232A3B"    # Crisp 1px low-contrast hairline border
-BORDER_FOCUS = "#3B82F6"    # Active / focus ring
-TEXT_PRIMARY = "#F3F4F6"    # Soft off-white primary text
-TEXT_MUTED = "#8E9BAE"      # Calm slate-grey secondary labels
-ACCENT_PRIMARY = "#3B82F6"  # Studio Electric Blue primary accent
-ACCENT_HOVER = "#2563EB"    # Primary accent hover
-ACCENT_CYAN = "#38BDF8"     # Refined sky-blue for live telemetry & 3D frustums
-ACCENT_AMBER = "#F59E0B"    # Warm amber for rotation angles & warnings
+# Abu XR — Minimalist Swiss Carbon Dark Design System (v0.2.0.0)
+BG_COLOR = "#09090B"        # Deep matte carbon canvas background
+SURFACE_BG = "#111113"      # Left navigation rail & top header bar
+CARD_BG = "#16161A"         # Elevated card surface
+FIELD_BG = "#1E1E24"        # Recessed input, pill, and list surface
+HOVER_BG = "#27272F"        # Subtle interactive hover state
+BORDER_COLOR = "#27272A"    # Crisp 1px low-contrast hairline border
+BORDER_FOCUS = "#E4E4E7"    # Active / focus ring
+TEXT_PRIMARY = "#FAFAFA"    # Crisp off-white primary text
+TEXT_MUTED = "#A1A1AA"      # Calm zinc secondary labels
+ACCENT_PRIMARY = "#10B981"  # Studio Emerald primary accent
+ACCENT_HOVER = "#059669"    # Primary accent hover
+ACCENT_CYAN = "#E4E4E7"     # Neutral technical white/silver readouts
+ACCENT_AMBER = "#F59E0B"    # Warm amber for warnings
 ACCENT_RED = "#EF4444"      # Coral red for stop actions & critical alerts
 ACCENT_GREEN = "#10B981"    # Emerald green for live / locked states
 
@@ -499,10 +499,10 @@ class CamTrackDesktopApp:
             self.app_version_str = f"v{VERSION}"
             title_suffix = f" — v{VERSION} (Build {BUILD})"
         except ImportError:
-            self.app_version_str = "v0.1.2.0"
-            title_suffix = " — v0.1.2.0"
+            self.app_version_str = "v0.2.0.0"
+            title_suffix = " — v0.2.0.0"
             
-        self.root.title(f"Abu Studio — Track, Scan & Virtual Production Workstation{title_suffix}")
+        self.root.title(f"Abu XR — Workstation{title_suffix}")
         
         # True High-DPI / 4K Scaling & Spacious Workstation Window Geometry (Matches Abu Clock proportions)
         self.ui_scale = 1.35
@@ -1096,51 +1096,28 @@ class CamTrackDesktopApp:
         return outer
 
     def create_workflow_banner(self, parent, title_text: str, subtitle_text: str, guide_title: str, guide_body: str = ""):
-        """Creates a clean, minimal Workspace Header bar (Title + concise subtitle + contextual Help pill)."""
+        """Creates a clean, single-line Swiss Workspace Header (Title + calm subtitle)."""
         s = getattr(self, "ui_scale", 1.35)
-        eff_body = guide_body or subtitle_text
-        header = tk.Frame(parent, bg=BG_COLOR, padx=2, pady=4)
+        header = tk.Frame(parent, bg=BG_COLOR, padx=2, pady=2)
         header.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, int(10 * min(1.3, s))))
-        
-        left_col = tk.Frame(header, bg=BG_COLOR)
-        left_col.pack(side="left", fill="x", expand=True)
-        
+
         tk.Label(
-            left_col,
+            header,
             text=title_text,
             bg=BG_COLOR,
             fg=TEXT_PRIMARY,
             font=("Segoe UI Semibold", 14, "bold"),
             anchor="w",
         ).pack(side="left", padx=(0, 14))
-        
+
         tk.Label(
-            left_col,
+            header,
             text=subtitle_text,
             bg=BG_COLOR,
             fg=TEXT_MUTED,
             font=("Segoe UI", 10),
             anchor="w",
         ).pack(side="left", fill="x", expand=True)
-        
-        help_btn = tk.Button(
-            header,
-            text="Workspace Guide",
-            bg=CARD_BG,
-            fg=TEXT_MUTED,
-            activebackground=HOVER_BG,
-            activeforeground=TEXT_PRIMARY,
-            font=("Segoe UI Semibold", 10),
-            bd=0,
-            highlightthickness=1,
-            highlightbackground=BORDER_COLOR,
-            padx=int(12 * min(1.3, s)),
-            pady=int(6 * min(1.3, s)),
-            cursor="hand2",
-            command=lambda: self.show_quick_guide_modal(guide_title, eff_body),
-        )
-        help_btn.pack(side="right", padx=(8, 0))
-        HoverTooltip(help_btn, guide_title, eff_body)
         return header
 
     def copy_ip_to_clipboard(self, ip_str: str):
@@ -1279,7 +1256,7 @@ class CamTrackDesktopApp:
         primary_ip = local_ips_list[0] if local_ips_list else "127.0.0.1"
 
         # =========================================================================
-        # 1. UNIFIED TOP STUDIO HEADER BAR (Phase 2 Step 2.1)
+        # 1. UNIFIED SWISS HEADER BAR
         # =========================================================================
         self.clock_bar = tk.Frame(
             self.root,
@@ -1287,11 +1264,11 @@ class CamTrackDesktopApp:
             highlightthickness=1,
             highlightbackground=BORDER_COLOR,
             padx=int(16 * pad_scale),
-            pady=int(9 * pad_scale),
+            pady=int(8 * pad_scale),
         )
         self.clock_bar.pack(fill="x", side="top")
 
-        # Left: Unified Green 'A' App Icon + Brand Mark + Studio Title + Version Pill
+        # Left: Geometric 'A' Brand Mark + Abu XR + Version Pill
         brand_frame = tk.Frame(self.clock_bar, bg=SURFACE_BG)
         brand_frame.pack(side="left", padx=(0, int(14 * pad_scale)))
 
@@ -1305,25 +1282,15 @@ class CamTrackDesktopApp:
 
         tk.Label(
             brand_frame,
-            text="ABU STUDIO",
-            bg=ACCENT_PRIMARY,
-            fg="#FFFFFF",
-            font=("Segoe UI Semibold", 10, "bold"),
-            padx=int(9 * pad_scale),
-            pady=int(3 * pad_scale),
-        ).pack(side="left", padx=(0, int(8 * pad_scale)))
-
-        tk.Label(
-            brand_frame,
-            text="Track & Scan",
+            text="Abu XR",
             bg=SURFACE_BG,
             fg=TEXT_PRIMARY,
-            font=("Segoe UI Semibold", 12, "bold"),
+            font=("Segoe UI Semibold", 13, "bold"),
         ).pack(side="left", padx=(0, int(8 * pad_scale)))
 
         tk.Label(
             brand_frame,
-            text=getattr(self, "app_version_str", "v0.1.2.0"),
+            text=getattr(self, "app_version_str", "v0.2.0.0"),
             bg=FIELD_BG,
             fg=TEXT_MUTED,
             font=("Consolas", 10),
@@ -1331,107 +1298,69 @@ class CamTrackDesktopApp:
             pady=int(2 * pad_scale),
         ).pack(side="left")
 
-        # Center-Left: Sleek Master Clock Pill (ST 2059 Timecode + Phase Bar + Lock + Nodes)
+        # Center-Left: Compact SMPTE Timecode & Discovered Nodes Capsule
         clock_pill = tk.Frame(
             self.clock_bar,
             bg=CARD_BG,
             highlightthickness=1,
             highlightbackground=BORDER_COLOR,
-            padx=int(12 * pad_scale),
+            padx=int(10 * pad_scale),
             pady=int(4 * pad_scale),
         )
         clock_pill.pack(side="left", padx=(0, int(10 * pad_scale)))
 
-        led_sz = max(12, int(10 * pad_scale))
+        led_sz = max(10, int(9 * pad_scale))
         self.clock_led_canvas = tk.Canvas(clock_pill, width=led_sz, height=led_sz, bg=CARD_BG, highlightthickness=0)
-        self.clock_led_canvas.pack(side="left", padx=(0, int(6 * pad_scale)))
+        self.clock_led_canvas.pack(side="left", padx=(0, int(7 * pad_scale)))
         self.clock_led_dot = self.clock_led_canvas.create_oval(1, 1, led_sz - 1, led_sz - 1, fill=ACCENT_GREEN, outline="")
-
-        tk.Label(
-            clock_pill,
-            text="ST 2059",
-            bg=CARD_BG,
-            fg=TEXT_MUTED,
-            font=("Segoe UI Semibold", 10),
-        ).pack(side="left", padx=(0, int(6 * pad_scale)))
 
         self.clock_tc_lbl = tk.Label(
             clock_pill,
             textvariable=self.abu_clock_tc_var,
             bg=FIELD_BG,
-            fg=ACCENT_CYAN,
-            font=("Consolas", 13, "bold"),
-            padx=int(10 * pad_scale),
+            fg=TEXT_PRIMARY,
+            font=("Consolas", 12, "bold"),
+            padx=int(9 * pad_scale),
             pady=int(2 * pad_scale),
         )
         self.clock_tc_lbl.pack(side="left", padx=(0, int(8 * pad_scale)))
         HoverTooltip(
             self.clock_tc_lbl,
-            "Master SMPTE ST 2059-2 Timecode",
-            "Frame-accurate timecode synthesized from the Abu Clock TAI epoch. Open Clapper Slate for 64-bit TAI and 32-bit BCD telemetry.",
-        )
-
-        phase_col = tk.Frame(clock_pill, bg=CARD_BG)
-        phase_col.pack(side="left", padx=(0, int(8 * pad_scale)))
-        self.clock_bcd_lbl = tk.Label(
-            phase_col,
-            textvariable=self.abu_clock_bcd_var,
-            bg=CARD_BG,
-            fg=TEXT_MUTED,
-            font=("Consolas", 9),
-        )
-        self.clock_bcd_lbl.pack(anchor="w")
-        self.clock_phase_canvas = tk.Canvas(phase_col, width=int(78 * pad_scale), height=max(5, int(4 * pad_scale)), bg=FIELD_BG, highlightthickness=0)
-        self.clock_phase_canvas.pack(anchor="w", pady=(1, 0))
-        self.clock_phase_rect = self.clock_phase_canvas.create_rectangle(0, 0, 0, max(5, int(4 * pad_scale)), fill=ACCENT_PRIMARY, outline="")
-
-        self.clock_lock_lbl = tk.Label(
-            clock_pill,
-            textvariable=self.abu_clock_lock_var,
-            bg=CARD_BG,
-            fg=ACCENT_GREEN,
-            font=("Consolas", 10, "bold"),
-        )
-        self.clock_lock_lbl.pack(side="left", padx=(0, int(8 * pad_scale)))
-        HoverTooltip(
-            self.clock_lock_lbl,
-            "PTP / CSPTP Clock Lock State",
-            "Indicates whether this workstation is acting as the Master Clock or locked to an external PTP reference.",
+            "Abu Clock ST 2059-2 Timecode",
+            "Workstation Master PTP/CSPTP clock driving frame-accurate iOS, UE5, and Omniverse synchronization.",
         )
 
         self.clock_nodes_lbl = tk.Label(
             clock_pill,
             textvariable=self.abu_clock_nodes_var,
-            bg=FIELD_BG,
-            fg=TEXT_PRIMARY,
-            font=("Segoe UI Semibold", 10),
-            padx=int(7 * pad_scale),
-            pady=int(2 * pad_scale),
+            bg=CARD_BG,
+            fg=TEXT_MUTED,
+            font=("Segoe UI", 10),
+            padx=int(4 * pad_scale),
         )
         self.clock_nodes_lbl.pack(side="left")
         HoverTooltip(
             self.clock_nodes_lbl,
-            "Discovered Studio Nodes",
-            "Active iOS Track & Scan devices and Unreal Engine 5 nodes discovered on the local subnet (UDP 53530).",
+            "Connected Studio Nodes",
+            "Active Abu XR iOS and UE5 / Omniverse nodes discovered on the local network (UDP 53530).",
         )
 
-        # Internal reference label for TAI
         self.clock_tai_lbl = tk.Label(self.clock_bar, textvariable=self.abu_clock_tai_var, bg=SURFACE_BG, fg=TEXT_MUTED, font=("Consolas", 10))
 
-        # 1-Click Copyable LAN IP Chip right in the top bar
+        # 1-Click Copyable LAN IP Pill
         self.header_ip_btn = tk.Button(
             self.clock_bar,
-            text=f"LAN: {primary_ip}  📋",
+            text=f"LAN {primary_ip}",
             bg=FIELD_BG,
             fg=TEXT_PRIMARY,
             activebackground=HOVER_BG,
-            activeforeground=ACCENT_CYAN,
+            activeforeground=ACCENT_GREEN,
             font=("Consolas", 10, "bold"),
             bd=0,
             highlightthickness=1,
             highlightbackground=BORDER_COLOR,
-            padx=int(12 * pad_scale),
-            pady=int(6 * pad_scale),
+            padx=int(11 * pad_scale),
+            pady=int(5 * pad_scale),
             cursor="hand2",
             command=lambda: self.copy_ip_to_clipboard(primary_ip),
         )
@@ -1439,29 +1368,21 @@ class CamTrackDesktopApp:
         HoverTooltip(
             self.header_ip_btn,
             "Workstation LAN IPv4 (Click to Copy)",
-            f"All Local IPs: {local_ips_str}\nClick to copy {primary_ip} and enter it in the iOS app under Setup → Stream & Clock → Target IP.",
+            f"All Local IPs: {local_ips_str}\nClick to copy {primary_ip} for Abu XR iOS Setup or Live Composite.",
         )
 
-        # Right: Studio Action Buttons + FPS Selector
-        self.guide_top_btn = ttk.Button(self.clock_bar, text="Quick Guide", command=self.show_quick_guide_modal)
-        self.guide_top_btn.pack(side="right", padx=(int(6 * pad_scale), 0))
-        HoverTooltip(
-            self.guide_top_btn,
-            "Studio Quick Start Guide",
-            "View rig coordinate conventions and step-by-step workflows for Live Stage, Photo Sync, and Lens Lab.",
-        )
-
-        self.slate_top_btn = ttk.Button(self.clock_bar, text="Clapper Slate", command=self.open_clapper_slate_window)
+        # Right: Clean Actions (Slate + Trigger + FPS)
+        self.slate_top_btn = ttk.Button(self.clock_bar, text="Slate", command=self.open_clapper_slate_window)
         self.slate_top_btn.pack(side="right", padx=(int(6 * pad_scale), 0))
         HoverTooltip(
             self.slate_top_btn,
-            "Digital Clapper Slate (Frame-00 Flash)",
-            "Opens a high-contrast SMPTE timecode slate that flashes on Frame :00 to synchronize external DSLRs and cinema cameras.",
+            "Digital Clapper Slate",
+            "Opens the Frame-00 SMPTE optical flash & audio clapper slate for camera sync.",
         )
 
         self.barrier_top_btn = ttk.Button(
             self.clock_bar,
-            text="⚡ Trigger Capture (+50ms)",
+            text="Trigger (+50ms)",
             style="Action.TButton",
             command=self.trigger_global_capture_barrier,
         )
@@ -1469,7 +1390,7 @@ class CamTrackDesktopApp:
         HoverTooltip(
             self.barrier_top_btn,
             "Multi-Rig Capture Barrier",
-            "Broadcasts SCHEDULE_CAPTURE_AT (now + 50ms) so all connected iOS rigs fire their shutters at the exact same microsecond.",
+            "Broadcasts SCHEDULE_CAPTURE_AT (+50ms) so all connected rigs fire shutters together.",
         )
 
         fps_options = ["23.976", "24", "25", "29.97 DF", "29.97 NDF", "30", "50", "59.94 DF", "60"]
@@ -1479,7 +1400,7 @@ class CamTrackDesktopApp:
         HoverTooltip(
             self.clock_fps_combo,
             "Master Frame Rate",
-            "Sets the studio SMPTE frame rate across iOS, Windows, and Unreal Engine.",
+            "Sets the studio SMPTE frame rate across iOS, Windows, UE5, and Omniverse.",
         )
         tk.Label(self.clock_bar, text="FPS", bg=SURFACE_BG, fg=TEXT_MUTED, font=("Segoe UI Semibold", 10)).pack(side="right")
 
@@ -1536,19 +1457,19 @@ class CamTrackDesktopApp:
                 anchor="w",
             ).pack(fill="x", padx=int(8 * pad_scale), pady=(int(top_pad * pad_scale), int(4 * pad_scale)))
 
-        def add_rail_item(tab_index: int, icon: str, label_text: str, tooltip_desc: str):
+        def add_rail_item(tab_index: int, marker: str, label_text: str, tooltip_desc: str):
             row = tk.Frame(self.nav_rail, bg=SURFACE_BG, cursor="hand2")
             row.pack(fill="x", pady=int(2 * pad_scale))
             bar = tk.Frame(row, bg=SURFACE_BG, width=max(4, int(3 * pad_scale)), height=int(36 * pad_scale))
             bar.pack(side="left", fill="y")
             btn = tk.Button(
                 row,
-                text=f"  {icon}   {label_text}",
+                text=f"  {marker}   {label_text}",
                 bg=SURFACE_BG,
                 fg=TEXT_MUTED,
                 activebackground=HOVER_BG,
                 activeforeground="#FFFFFF",
-                font=("Segoe UI", 10),
+                font=("Segoe UI", 11),
                 anchor="w",
                 bd=0,
                 padx=int(10 * pad_scale),
@@ -1560,17 +1481,17 @@ class CamTrackDesktopApp:
             HoverTooltip(btn, label_text, tooltip_desc)
             self.nav_rail_items[tab_index] = {"frame": row, "bar": bar, "btn": btn}
 
-        add_rail_section("LIVE PRODUCTION", top_pad=2)
-        add_rail_item(2, "📡", "Live Stage", "Real-time 6DoF telemetry receiver (UDP 8080), 3D stage viewport, and Unreal Engine forwarder (UDP 8081).")
-        add_rail_item(3, "🖥", "Video Monitor", "Low-latency RTSP / SRT / HTTP video decoder and WebRTC Pixel Streaming return monitor.")
+        add_rail_section("LIVE", top_pad=2)
+        add_rail_item(2, "01", "Live Stage", "Real-time 6DoF telemetry receiver (UDP 8080), 3D stage viewport, Spout video, and UE5/Omniverse forwarder (UDP 8081).")
+        add_rail_item(3, "02", "Composite Monitor", "UE5 Pixel Streaming, NVIDIA Omniverse WebRTC, and RTSP/SRT return feed monitor.")
 
-        add_rail_section("3DGS & POST PIPELINE", top_pad=14)
-        add_rail_item(0, "📸", "Photo Sync", "Georeference DSLR/Mirrorless & iOS photos against 60–240Hz VIO logs and inject EXIF/XMP metadata.")
-        add_rail_item(1, "🕸", "Spatial Map", "Interactive 3D camera frustum inspector, LiDAR SOR point cloud cleaner, and 1-click Postshot/Metashape/RealityScan exports.")
+        add_rail_section("CAPTURE", top_pad=14)
+        add_rail_item(0, "03", "Photo Sync", "Georeference DSLR/Mirrorless & iOS photos against 60–240Hz VIO logs and inject EXIF/XMP metadata.")
+        add_rail_item(1, "04", "Spatial Map", "Interactive 3D camera frustum inspector, LiDAR SOR point cloud cleaner, and Postshot/Metashape/RealityScan exports.")
 
-        add_rail_section("CALIBRATION & DOCS", top_pad=14)
-        add_rail_item(4, "🎯", "Lens Lab", "Sub-pixel checkerboard optical intrinsics and Brown-Conrady distortion solver.")
-        add_rail_item(5, "📘", "Studio Guide", "Interactive hardware mounting, timecode, and pipeline reference manual.")
+        add_rail_section("SYSTEM", top_pad=14)
+        add_rail_item(4, "05", "Lens Lab", "Sub-pixel checkerboard optical intrinsics and Brown-Conrady distortion solver.")
+        add_rail_item(5, "06", "Guide", "Interactive Abu XR hardware, Abu Pages AR, UE5 & Omniverse pipeline manual.")
 
         # Bottom Left Rail Status & Quick Utilities Card
         rail_footer = tk.Frame(
@@ -2425,38 +2346,62 @@ class CamTrackDesktopApp:
         self.rx_console.configure(yscrollcommand=scroll_rx_console.set)
 
         # =========================================================================
-        # WORKSPACE 3: VIDEO & RETURN MONITOR (Phase 4 Step 4.3)
+        # WORKSPACE 3: COMPOSITE MONITOR (UE5 & NVIDIA OMNIVERSE)
         # =========================================================================
         self.tab_ue_monitor.columnconfigure(0, weight=1)
         self.tab_ue_monitor.rowconfigure(2, weight=1)
 
         self.create_workflow_banner(
             self.tab_ue_monitor,
-            "Video & Unreal Return Monitor",
-            "Monitor live Unreal Engine 5 composites via low-latency RTSP / SRT / HTTP stream decoding or WebRTC Pixel Streaming.",
-            "Unreal Engine 5 & AR Return Monitor",
-            "Enter an rtsp://, srt://, or http:// endpoint from Unreal Engine or OBS and click 'Start Decoder', or launch WebRTC Pixel Streaming in your browser.",
+            "Composite Monitor",
+            "Connect UE5 Pixel Streaming, NVIDIA Omniverse WebRTC, or RTSP/SRT return feeds.",
+            "Abu XR Composite Monitor",
+            "",
         )
 
         ctrl_card = self.create_studio_card(self.tab_ue_monitor, pad_x=14, pad_y=10)
         ctrl_card.grid(row=1, column=0, sticky="ew", pady=(0, 10))
         ctrl_card.columnconfigure(1, weight=1)
 
-        ttk.Label(ctrl_card, text="Stream Endpoint URL").grid(row=0, column=0, sticky="w", pady=2)
+        preset_row = ttk.Frame(ctrl_card, style="Card.TFrame")
+        preset_row.grid(row=0, column=0, columnspan=3, sticky="ew", pady=(0, 8))
+        ttk.Label(preset_row, text="Preset:", style="Muted.TLabel").pack(side="left", padx=(0, 8))
+        ttk.Button(
+            preset_row,
+            text="UE5 Pixel Streaming",
+            command=lambda: self.ue_monitor_url_var.set("http://127.0.0.1:80"),
+        ).pack(side="left", padx=(0, 6))
+        ttk.Button(
+            preset_row,
+            text="Omniverse WebRTC",
+            command=lambda: self.ue_monitor_url_var.set("http://127.0.0.1:8011/streaming/webrtc-client"),
+        ).pack(side="left", padx=(0, 6))
+        ttk.Button(
+            preset_row,
+            text="RTSP / Local",
+            command=lambda: self.ue_monitor_url_var.set("rtsp://127.0.0.1:8554/abuxr"),
+        ).pack(side="left", padx=(0, 6))
+        ttk.Button(
+            preset_row,
+            text="Copy iOS LAN URL",
+            command=lambda: self.copy_ios_monitor_url(primary_ip),
+        ).pack(side="right")
+
+        ttk.Label(ctrl_card, text="Stream URL").grid(row=1, column=0, sticky="w", pady=2)
         url_entry = ttk.Entry(ctrl_card, textvariable=self.ue_monitor_url_var)
-        url_entry.grid(row=0, column=1, sticky="ew", padx=10, pady=2)
-        HoverTooltip(url_entry, "Return Video Stream Endpoint", "Enter an rtsp://, srt://, or http:// stream URL from Unreal Engine or OBS.")
+        url_entry.grid(row=1, column=1, sticky="ew", padx=10, pady=2)
+        HoverTooltip(url_entry, "Composite Return Endpoint", "Enter a UE5 Pixel Streaming, NVIDIA Omniverse WebRTC, or RTSP/HTTP return URL.")
 
         btn_frame = ttk.Frame(ctrl_card, style="Card.TFrame")
-        btn_frame.grid(row=0, column=2, sticky="e", pady=2)
+        btn_frame.grid(row=1, column=2, sticky="e", pady=2)
 
-        self.start_ue_dec_btn = ttk.Button(btn_frame, text="▶ Start Decoder", style="Action.TButton", command=self.start_ue_monitor)
+        self.start_ue_dec_btn = ttk.Button(btn_frame, text="Start Decoder", style="Action.TButton", command=self.start_ue_monitor)
         self.start_ue_dec_btn.pack(side="left", padx=4)
 
-        self.stop_ue_dec_btn = ttk.Button(btn_frame, text="■ Stop", style="Danger.TButton", command=self.stop_ue_monitor, state="disabled")
+        self.stop_ue_dec_btn = ttk.Button(btn_frame, text="Stop", style="Danger.TButton", command=self.stop_ue_monitor, state="disabled")
         self.stop_ue_dec_btn.pack(side="left", padx=4)
 
-        self.launch_browser_btn = ttk.Button(btn_frame, text="Open WebRTC Browser", command=self.launch_ue_browser)
+        self.launch_browser_btn = ttk.Button(btn_frame, text="Open WebRTC", command=self.launch_ue_browser)
         self.launch_browser_btn.pack(side="left", padx=(4, 0))
 
         disp_card = self.create_studio_card(self.tab_ue_monitor, pad_x=12, pad_y=12)
@@ -2467,9 +2412,9 @@ class CamTrackDesktopApp:
         self.ue_canvas = tk.Canvas(disp_card, bg=BG_COLOR, bd=0, highlightthickness=1, highlightbackground=BORDER_COLOR)
         self.ue_canvas.grid(row=0, column=0, sticky="nsew")
         self.ue_status_text_str = (
-            "Return Monitor Idle\n"
-            "Enter an RTSP, SRT, or HTTP Stream URL above and click 'Start Decoder'\n"
-            "or click 'Open WebRTC Browser' for Unreal Pixel Streaming"
+            "Composite Monitor Ready\n"
+            "Select a UE5 or Omniverse preset above and click 'Open WebRTC' or 'Start Decoder'\n"
+            "Use 'Copy iOS LAN URL' to paste straight into the Abu XR iOS Live tab"
         )
         self.ue_status_text_color = TEXT_MUTED
         self.ue_canvas.bind("<Configure>", self._on_ue_canvas_configure)
@@ -2723,7 +2668,17 @@ class CamTrackDesktopApp:
             return
         logger.info(f"UE Monitor: Launching system browser for {url}")
         webbrowser.open(url)
-        
+
+    def copy_ios_monitor_url(self, lan_ip: str):
+        raw = self.ue_monitor_url_var.get().strip() or f"http://{lan_ip}:80"
+        ios_url = raw.replace("127.0.0.1", lan_ip).replace("localhost", lan_ip)
+        try:
+            self.root.clipboard_clear()
+            self.root.clipboard_append(ios_url)
+            messagebox.showinfo("Copied for Abu XR iOS", f"Paste into the Abu XR iOS Live tab:\n\n{ios_url}")
+        except Exception:
+            pass
+
     def write_documentation_manual(self):
         self.docs_text.configure(state="normal")
         self.docs_text.delete("1.0", tk.END)
@@ -2742,15 +2697,15 @@ class CamTrackDesktopApp:
             self.docs_text.insert(tk.END, label, "bold")
             self.docs_text.insert(tk.END, desc + "\n", "normal")
 
-        add_h1("Abu Studio — Operations & Reference Guide")
-        add_p("Welcome to the Abu Studio Desktop Workstation guide. This suite unifies sub-microsecond Abu Clock SMPTE ST 2059-2 timing, iOS 6DoF VIO + LiDAR depth scanning, DSLR/Mirrorless geodetic EXIF synchronization, 3D Gaussian Splatting (Postshot / COLMAP) & Metashape exports, and Unreal Engine 5 Live Link virtual production.")
+        add_h1("Abu XR — Workstation & iOS Operations Guide")
+        add_p("Abu XR unifies native iOS ARKit viewing from Safari Abu Pages (ahmademranian.dev), sub-microsecond Abu Clock SMPTE ST 2059-2 timing, 60Hz VIO + LiDAR scanning, DSLR EXIF/3DGS dataset sync, and live Unreal Engine 5 / NVIDIA Omniverse compositing.")
         
-        add_h2("1. Studio Workspace Architecture")
-        add_bullet("•", "Live Stage: ", "Real-time UDP telemetry receiver (Port 8080), RTP H.264/HEVC camera video decoder (Port 5004), DirectX Spout GPU texture sender, jitter buffer, and multi-protocol UE5 forwarder (Port 8081: Live Link JSON, 41B SMPTE FreeD-TC 0xD2, 29B FreeD, OpenTrackIO).")
-        add_bullet("•", "Video Monitor: ", "Low-latency RTSP / SRT / HTTP video return decoder and WebRTC Pixel Streaming launcher for monitoring Unreal Engine 5 composites.")
-        add_bullet("•", "Photo Sync: ", "Interpolates 60Hz–240Hz iOS VIO + GPS + Abu Clock TAI telemetry into DSLR/Mirrorless or iOS photos, applies 6-axis lever-arm/boresight offsets, and exports georeferenced_metashape.csv, session_manifest.abuscan.json, and colmap_images.txt.")
-        add_bullet("•", "Spatial Map: ", "Interactive 3D trajectory frustum & LiDAR point cloud inspector. Single-click any photo to highlight its 3D camera pyramid; double-click (or click 'Inspect Photo & EXIF') to view its thumbnail and telemetry. Includes Statistical Outlier Removal (SOR) and 1-click exports for Postshot (3DGS), Metashape (Z-Up), and RealityScan.")
-        add_bullet("•", "Lens Lab: ", "Sub-pixel OpenCV Brown-Conrady checkerboard optical solver for focal length (fx, fy), principal point (cx, cy), and radial/tangential distortion (.ATLP, Metashape XML, Postshot JSON).")
+        add_h2("1. Workspaces")
+        add_bullet("•", "Live Stage: ", "Real-time UDP telemetry receiver (Port 8080), RTP H.264/HEVC camera video decoder (Port 5004), DirectX Spout GPU texture sender ('AbuTrackVideo'), and multi-protocol UE5/Omniverse forwarder (Port 8081).")
+        add_bullet("•", "Composite Monitor: ", "1-click presets for UE5 Pixel Streaming, NVIDIA Omniverse WebRTC, and RTSP return feeds, plus 1-click LAN URL copy for the Abu XR iOS Live tab.")
+        add_bullet("•", "Photo Sync: ", "Interpolates 60Hz–240Hz iOS VIO + GPS + Abu Clock TAI telemetry into DSLR or iOS photos and exports Metashape, .abuscan.json, and COLMAP manifests.")
+        add_bullet("•", "Spatial Map: ", "Interactive 3D camera frustum & LiDAR point cloud inspector with Statistical Outlier Removal (SOR) and Postshot / Metashape / RealityScan exports.")
+        add_bullet("•", "Lens Lab: ", "Sub-pixel OpenCV Brown-Conrady checkerboard solver exporting .ATLP, Metashape XML, and Postshot JSON profiles.")
         
         add_h2("2. Network Port Topology")
         add_bullet("•", "UDP 8080 (iOS → PC Telemetry): ", "Primary 60Hz–120Hz 6DoF pose + LiDAR + Abu Clock telemetry listener on this workstation (or direct to UE5).")

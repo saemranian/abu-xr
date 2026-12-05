@@ -3,18 +3,18 @@ import PackageDescription
 import AppleProductTypes
 
 let package = Package(
-    name: "AbuTrack",
+    name: "AbuXR",
     platforms: [
         .iOS("16.0")
     ],
     products: [
         .iOSApplication(
-            name: "Abu Track",
+            name: "Abu XR",
             targets: ["App"],
-            bundleIdentifier: "com.saemranian.abutrack",
+            bundleIdentifier: "com.saemranian.abuxr",
             teamIdentifier: "",
-            displayVersion: "0.0.8.1",
-            bundleVersion: "105",
+            displayVersion: "0.1.0.0",
+            bundleVersion: "106",
             appIcon: .asset("AppIcon"),
             accentColor: .presetColor(.green),
             supportedDeviceFamilies: [
@@ -22,14 +22,16 @@ let package = Package(
                 .phone
             ],
             supportedInterfaceOrientations: [
-                .portrait
+                .portrait,
+                .landscapeRight,
+                .landscapeLeft
             ],
             capabilities: [
-                .camera(purposeString: "Abu Track uses the camera and LiDAR scanner to run real-time Visual-Inertial-LiDAR Odometry."),
-                .locationAlwaysAndWhenInUse(purposeString: "Abu Track requires always-on background location tracking to log GPS coordinates while the screen is off or while taking photos inside the default camera app."),
-                .locationWhenInUse(purposeString: "Abu Track requires GPS access to capture georeferencing coordinates alongside camera positions outdoors."),
-                .motion(purposeString: "Abu Track requires access to device motion sensors (gyroscope/accelerometer) to record precise camera attitudes and orientations."),
-                .photoLibrary(purposeString: "Abu Track requires access to your Photo Library to scan, match, and sync photos taken during the tracking session with logged coordinates.")
+                .camera(purposeString: "Abu XR uses the camera and LiDAR scanner for native RealityKit ARKit experiences and Visual-Inertial-LiDAR Odometry."),
+                .locationAlwaysAndWhenInUse(purposeString: "Abu XR uses background location access to log GPS coordinates during capture sessions."),
+                .locationWhenInUse(purposeString: "Abu XR uses GPS to capture georeferenced camera poses outdoors."),
+                .motion(purposeString: "Abu XR uses device motion sensors to record precise camera attitudes and AR tracking orientations."),
+                .photoLibrary(purposeString: "Abu XR accesses your Photo Library to match and sync captured photos with 6DoF telemetry.")
             ],
             additionalInfoPlistContentFilePath: "Info.plist"
         )

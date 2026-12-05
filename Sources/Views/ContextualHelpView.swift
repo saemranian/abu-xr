@@ -3,16 +3,35 @@ import SwiftUI
 // MARK: - Unified Studio Minimalist Theme Tokens
 
 struct ProTheme {
-    static let background = Color(red: 0.02, green: 0.03, blue: 0.08)
-    static let cardBackground = Color(red: 0.055, green: 0.075, blue: 0.145)
-    static let surfaceElevated = Color(red: 0.08, green: 0.11, blue: 0.20)
-    static let borderSubtle = Color.white.opacity(0.10)
-    static let accentCyan = Color(red: 0.0, green: 0.88, blue: 0.96)
-    static let textPrimary = Color.white
-    static let textSecondary = Color(white: 0.65)
-    static let statusNominal = Color(red: 0.18, green: 0.88, blue: 0.48)
-    static let statusWarning = Color(red: 1.0, green: 0.76, blue: 0.15)
-    static let statusCritical = Color(red: 1.0, green: 0.28, blue: 0.34)
+    static let background = Color(red: 0.035, green: 0.035, blue: 0.043)       // #09090B
+    static let surface = Color(red: 0.067, green: 0.067, blue: 0.075)          // #111113
+    static let cardBackground = Color(red: 0.086, green: 0.086, blue: 0.102)   // #16161A
+    static let surfaceElevated = Color(red: 0.118, green: 0.118, blue: 0.141)  // #1E1E24
+    static let borderSubtle = Color.white.opacity(0.09)
+    static let accent = Color(red: 0.063, green: 0.725, blue: 0.506)           // #10B981
+    static let accentCyan = Color(red: 0.063, green: 0.725, blue: 0.506)       // Legacy alias -> #10B981
+    static let inkOnAccent = Color(red: 0.020, green: 0.180, blue: 0.086)      // #052E16
+    static let pillFill = Color.black.opacity(0.62)
+    static let textPrimary = Color(red: 0.980, green: 0.980, blue: 0.980)      // #FAFAFA
+    static let textSecondary = Color(red: 0.631, green: 0.631, blue: 0.667)    // #A1A1AA
+    static let statusNominal = Color(red: 0.063, green: 0.725, blue: 0.506)    // #10B981
+    static let statusWarning = Color(red: 0.961, green: 0.620, blue: 0.043)    // #F59E0B
+    static let statusCritical = Color(red: 0.937, green: 0.267, blue: 0.267)   // #EF4444
+}
+
+struct AbuBrandMarkView: View {
+    var size: CGFloat = 26
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                .fill(ProTheme.accent)
+                .frame(width: size, height: size)
+            Text("A")
+                .font(.system(size: size * 0.60, weight: .black, design: .rounded))
+                .foregroundColor(ProTheme.inkOnAccent)
+        }
+    }
 }
 
 // MARK: - Minimalist SF Symbol Viewport Pill Button (34x34pt touch target)
@@ -82,6 +101,7 @@ struct WorkflowStepBanner: View {
 // MARK: - Contextual Help Topics
 
 enum HelpTopic: String, Identifiable {
+    case arViewer
     case abuClockHud
     case viewport3D
     case proCameraHud
@@ -99,6 +119,7 @@ enum HelpTopic: String, Identifiable {
 
     var icon: String {
         switch self {
+        case .arViewer: return "arkit"
         case .abuClockHud: return "clock.badge.checkmark.fill"
         case .viewport3D: return "cube.transparent.fill"
         case .proCameraHud: return "camera.aperture"
@@ -116,6 +137,7 @@ enum HelpTopic: String, Identifiable {
 
     var title: String {
         switch self {
+        case .arViewer: return "Abu XR Native AR Viewer"
         case .abuClockHud: return "Abu Clock & SMPTE Timecode"
         case .viewport3D: return "3D Spatial Viewport & AR HUD"
         case .proCameraHud: return "Pro Camera & Exposure-Midpoint Sync"
@@ -133,6 +155,7 @@ enum HelpTopic: String, Identifiable {
 
     var subtitle: String {
         switch self {
+        case .arViewer: return "RealityKit world tracking, LiDAR occlusion & Abu Page overlays"
         case .abuClockHud: return "Sub-microsecond TAI + SMPTE ST 2059-2 synchronization"
         case .viewport3D: return "Interactive 6-DOF trajectory, frustum, and LiDAR preview"
         case .proCameraHud: return "Manual exposure controls & multi-rig barrier shutter"
@@ -150,6 +173,8 @@ enum HelpTopic: String, Identifiable {
 
     var summary: String {
         switch self {
+        case .arViewer:
+            return "Opens interactive 3D Abu Pages directly in native RealityKit with LiDAR mesh occlusion, people occlusion, 1:1 architectural scale locking, and pass-through Abu Page web HUD controls. Opens automatically from Safari links on ahmademranian.dev or by pasting a Page URL."
         case .abuClockHud:
             return "Abu Clock disciplines the iPhone's hardware oscillator (mach_continuous_time) to a Windows Workstation Master over UDP 50320 using a 2-state Kalman Filter PLL. If no PC is on the network, the iPhone automatically becomes a FIELD_MASTER so peer iPhones and cameras can still lock to it."
         case .viewport3D:
@@ -179,6 +204,7 @@ enum HelpTopic: String, Identifiable {
 
     var recommendation: String {
         switch self {
+        case .arViewer: return "Use 1:1 mode for architectural walkthroughs and Fit mode for tabletop review."
         case .abuClockHud: return "Recommended: Use 29.97 DF or 24 fps to match your cinema camera or UE5 project frame rate."
         case .viewport3D: return "Tip: Tap the Reset (↺) icon while holding the rig steady on your stage mark to zero the world origin."
         case .proCameraHud: return "Tip: Use a fast shutter speed (1/250s or faster) during handheld photogrammetry to eliminate motion blur."

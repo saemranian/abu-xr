@@ -14,9 +14,9 @@ def render_abu_green_a_icon(size: int = 1024, rounded_corners: bool = True) -> I
     img = Image.new("RGBA", (ss, ss), (0, 0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # Vibrant emerald/mint green background matching the reference icon in green
-    bg_green = (52, 211, 153, 255)  # #34D399 / vibrant studio green
-    fg_dark = (17, 24, 39, 255)     # #111827 deep charcoal 'A'
+    # Swiss minimal studio emerald + deep carbon 'A'
+    bg_green = (16, 185, 129, 255)   # #10B981
+    fg_dark = (9, 9, 11, 255)        # #09090B carbon 'A'
 
     if rounded_corners:
         margin = int(ss * 0.04)

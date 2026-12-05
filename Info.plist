@@ -2,16 +2,32 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>CFBundleDisplayName</key>
+	<string>Abu XR</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLName</key>
+			<string>com.saemranian.abuxr</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>abuxr</string>
+				<string>abutrack</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Abu Track requires GPS access to capture georeferencing coordinates alongside camera positions outdoors.</string>
+	<string>Abu XR uses GPS to capture georeferenced camera coordinates alongside local AR tracking.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Abu Track requires always-on background location tracking to log GPS coordinates while the screen is off or while taking photos inside the default camera app.</string>
+	<string>Abu XR uses background location tracking to log GPS coordinates while taking DSLR or single-device photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Abu Track requires access to your Photo Library to scan, match, and sync photos taken during the tracking session with logged coordinates.</string>
+	<string>Abu XR accesses your Photo Library to scan, match, and sync photos captured during tracking sessions.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Abu Track requires camera access to activate ARKit Visual-Inertial-LiDAR Odometry for precise local metric positioning indoors.</string>
+	<string>Abu XR uses camera and LiDAR access for native RealityKit AR viewing and Visual-Inertial-LiDAR Odometry.</string>
 	<key>NSMotionUsageDescription</key>
-	<string>Abu Track requires access to device motion sensors (gyroscope/accelerometer) to record precise camera attitudes and orientations.</string>
+	<string>Abu XR uses motion sensors to record camera attitudes and AR tracking orientations.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>
@@ -21,6 +37,6 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Abu Track requires local network access to stream real-time camera tracking telemetry to your Unreal Engine and virtual production workstation.</string>
+	<string>Abu XR uses local network access to stream camera tracking telemetry and receive UE5 or Omniverse live compositing feeds.</string>
 </dict>
 </plist>

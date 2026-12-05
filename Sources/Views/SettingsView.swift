@@ -33,6 +33,7 @@ struct SettingsView: View {
     @State private var settingsCategory: Int = 0 // 0 = Rig & Optics, 1 = Stream & Clock, 2 = Space & System
     @State private var showLidarAlignment: Bool = false
     @State private var showOriginOverrides: Bool = false
+    @State private var showGuideSheet: Bool = false
     
     var body: some View {
         NavigationView {
@@ -41,36 +42,45 @@ struct SettingsView: View {
                     .ignoresSafeArea()
                 
                 VStack(spacing: 0) {
-                    // Segmented Category Bar (Eliminates 1,000-line scroll fatigue)
-                    VStack(spacing: 8) {
+                    // Segmented Category Bar
+                    VStack(spacing: 10) {
                         HStack {
-                            Image(systemName: "slider.horizontal.3")
-                                .font(.system(size: 13, weight: .bold))
-                                .foregroundColor(ProTheme.accentCyan)
-                            Text("SYSTEM SETUP & CALIBRATION")
-                                .font(.system(size: 12, weight: .bold, design: .rounded))
-                                .foregroundColor(ProTheme.textPrimary)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("Setup")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundColor(ProTheme.textPrimary)
+                                Text("Abu XR v\(VersionInfo.version)")
+                                    .font(.system(size: 11.5, weight: .medium, design: .monospaced))
+                                    .foregroundColor(ProTheme.textSecondary)
+                            }
                             Spacer()
-                            Text(VersionInfo.version)
-                                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundColor(ProTheme.accentCyan)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(ProTheme.cardBackground)
-                                .cornerRadius(6)
+                            Button(action: { showGuideSheet = true }) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "book")
+                                        .font(.system(size: 11.5, weight: .semibold))
+                                    Text("Guide")
+                                        .font(.system(size: 12, weight: .semibold))
+                                }
+                                .foregroundColor(ProTheme.textPrimary)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(ProTheme.cardBackground, in: Capsule())
+                                .overlay(Capsule().stroke(ProTheme.borderSubtle, lineWidth: 1))
+                            }
                         }
                         .padding(.horizontal, 16)
 
                         Picker("Setup Category", selection: $settingsCategory) {
-                            Text("🎥 Rig & Optics").tag(0)
-                            Text("📡 Stream & Clock").tag(1)
-                            Text("⚙️ Space & System").tag(2)
+                            Text("Rig").tag(0)
+                            Text("Stream").tag(1)
+                            Text("System").tag(2)
                         }
                         .pickerStyle(.segmented)
                         .padding(.horizontal, 16)
                     }
-                    .padding(.vertical, 10)
-                    .background(Color(red: 0.03, green: 0.04, blue: 0.10))
+                    .padding(.vertical, 12)
+                    .background(ProTheme.surface)
+                    .overlay(Rectangle().fill(ProTheme.borderSubtle).frame(height: 1), alignment: .bottom)
 
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 16) {
@@ -106,6 +116,9 @@ struct SettingsView: View {
             }
             .onAppear {
                 loadOffsets()
+            }
+            .sheet(isPresented: $showGuideSheet) {
+                AcademyView()
             }
             .onReceive(locationManager.$isGPSEnabled) { newValue in
                 if self.isGPSEnabled != newValue {

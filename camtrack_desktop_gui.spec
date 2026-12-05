@@ -33,7 +33,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='abu_track_desktop',
+    name='abu_xr_desktop',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,

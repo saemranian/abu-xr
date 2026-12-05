@@ -1,143 +1,88 @@
 import SwiftUI
 
 struct ContentView: View {
-    @StateObject private var locationManager = LocationManager()
-    @StateObject private var trackingManager = MotionAndTrackingManager()
-    @ObservedObject private var clockBridge = AbuClockKitBridge.shared
-    
-    @State private var selectedTab = 0
+    @ObservedObject var coordinator: AbuXRSessionCoordinator
+    @ObservedObject var locationManager: LocationManager
+    @ObservedObject var trackingManager: MotionAndTrackingManager
+    @ObservedObject var sceneController: AbuXRSceneController
+
     @State private var requestedPermissions = false
-    @State private var showDigitalSlate = false
-    @State private var showQuickGuide = false
-    
-    init() {
-        // Customize tab bar colors for premium dark theme
+
+    init(
+        coordinator: AbuXRSessionCoordinator,
+        locationManager: LocationManager,
+        trackingManager: MotionAndTrackingManager,
+        sceneController: AbuXRSceneController
+    ) {
+        self.coordinator = coordinator
+        self.locationManager = locationManager
+        self.trackingManager = trackingManager
+        self.sceneController = sceneController
+
         let appearance = UITabBarAppearance()
         appearance.configureWithOpaqueBackground()
-        appearance.backgroundColor = UIColor(red: 0.03, green: 0.05, blue: 0.12, alpha: 1.0)
-        
-        let activeColor = UIColor(red: 0.0, green: 0.85, blue: 0.9, alpha: 1.0)
-        let inactiveColor = UIColor.gray
-        
+        appearance.backgroundColor = UIColor(red: 0.067, green: 0.067, blue: 0.075, alpha: 1.0) // #111113
+        appearance.shadowColor = UIColor(white: 1.0, alpha: 0.08)
+
+        let activeColor = UIColor(red: 0.980, green: 0.980, blue: 0.980, alpha: 1.0) // #FAFAFA
+        let inactiveColor = UIColor(red: 0.443, green: 0.443, blue: 0.478, alpha: 1.0) // #71717A
+
         appearance.stackedLayoutAppearance.selected.iconColor = activeColor
         appearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: activeColor]
         appearance.stackedLayoutAppearance.normal.iconColor = inactiveColor
         appearance.stackedLayoutAppearance.normal.titleTextAttributes = [.foregroundColor: inactiveColor]
-        
+
         UITabBar.appearance().standardAppearance = appearance
         UITabBar.appearance().scrollEdgeAppearance = appearance
     }
-    
+
     var body: some View {
-        VStack(spacing: 0) {
-            // Minimalist Abu Clock SMPTE ST 12-1 / ST 2059-2 Timecode & Quick-Action Top Bar
-            HStack(spacing: 8) {
-                // Unified Abu Studio Green 'A' App Icon Badge
-                ZStack {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color(red: 0.204, green: 0.827, blue: 0.600))
-                        .frame(width: 24, height: 24)
-                    Text("A")
-                        .font(.system(size: 15, weight: .black, design: .rounded))
-                        .foregroundColor(Color(red: 0.067, green: 0.094, blue: 0.153))
-                }
-
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(clockBridge.lockState.contains("Locked") ? ProTheme.statusNominal : ProTheme.statusWarning)
-                        .frame(width: 7, height: 7)
-                    Text(clockBridge.liveSmpteTimecode)
-                        .font(.system(size: 12, weight: .black, design: .monospaced))
-                        .foregroundColor(clockBridge.isFlashMarkerFrameZero ? .yellow : .white)
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(ProTheme.cardBackground)
-                .cornerRadius(6)
-                .overlay(RoundedRectangle(cornerRadius: 6).stroke(ProTheme.borderSubtle, lineWidth: 1))
-
-                Text(clockBridge.lockState)
-                    .font(.system(size: 10.5, weight: .bold, design: .monospaced))
-                    .foregroundColor(ProTheme.textSecondary)
-                    .lineLimit(1)
-
-                Spacer(minLength: 4)
-
-                InfoHelpButton(topic: .abuClockHud)
-
-                Button(action: {
-                    showDigitalSlate = true
-                }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "film.stack")
-                        Text("SLATE")
-                    }
-                    .font(.system(size: 10.5, weight: .black, design: .rounded))
-                    .foregroundColor(.black)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(ProTheme.accentCyan)
-                    .cornerRadius(6)
-                }
-
-                Button(action: {
-                    showQuickGuide = true
-                }) {
-                    Image(systemName: "questionmark.circle.fill")
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundColor(ProTheme.accentCyan)
-                        .frame(width: 28, height: 28)
-                        .background(ProTheme.accentCyan.opacity(0.12))
-                        .clipShape(Circle())
-                }
+        TabView(selection: $coordinator.activeTab) {
+            AbuXRARView(
+                coordinator: coordinator,
+                sceneController: sceneController
+            )
+            .tabItem {
+                Image(systemName: "arkit")
+                Text("AR")
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(Color(red: 0.03, green: 0.05, blue: 0.12))
+            .tag(AbuXRMode.ar)
 
-            TabView(selection: $selectedTab) {
-                DashboardView(locationManager: locationManager, trackingManager: trackingManager)
-                    .tabItem {
-                        Image(systemName: "scope")
-                        Text("Track & Scan")
-                    }
-                    .tag(0)
-                
-                SessionsView()
-                    .tabItem {
-                        Image(systemName: "folder.fill")
-                        Text("Sessions")
-                    }
-                    .tag(1)
-                
-                SettingsView(locationManager: locationManager, trackingManager: trackingManager)
-                    .tabItem {
-                        Image(systemName: "slider.horizontal.3")
-                        Text("Setup")
-                    }
-                    .tag(2)
-                
-                UEMonitorView()
-                    .tabItem {
-                        Image(systemName: "tv.and.mediabox.fill")
-                        Text("Monitor")
-                    }
-                    .tag(3)
-                
-                AcademyView()
-                    .tabItem {
-                        Image(systemName: "book.fill")
-                        Text("Guide")
-                    }
-                    .tag(4)
+            DashboardView(
+                locationManager: locationManager,
+                trackingManager: trackingManager
+            )
+            .tabItem {
+                Image(systemName: "scope")
+                Text("Track")
             }
+            .tag(AbuXRMode.track)
+
+            UEMonitorView()
+                .tabItem {
+                    Image(systemName: "rectangle.on.rectangle.angled")
+                    Text("Live")
+                }
+                .tag(AbuXRMode.live)
+
+            SettingsView(
+                locationManager: locationManager,
+                trackingManager: trackingManager
+            )
+            .tabItem {
+                Image(systemName: "slider.horizontal.3")
+                Text("Setup")
+            }
+            .tag(AbuXRMode.setup)
         }
+        .tint(ProTheme.textPrimary)
         .preferredColorScheme(.dark)
-        .fullScreenCover(isPresented: $showDigitalSlate) {
-            AbuClockSlateView()
-        }
-        .sheet(isPresented: $showQuickGuide) {
-            QuickStartGuideSheet()
+        .onChange(of: coordinator.activeTab) { nextTab in
+            coordinator.prepareForTabSwitch(
+                nextTab,
+                trackingManager: trackingManager,
+                sceneController: sceneController
+            )
         }
         .onAppear {
             if !requestedPermissions {
@@ -149,7 +94,7 @@ struct ContentView: View {
     }
 }
 
-// Global struct to store DSLR calibration variables in UserDefaults
+// Global struct to store DSLR calibration and live composite variables in UserDefaults
 struct RigSettings {
     static var leverArmX: Double {
         get { UserDefaults.standard.double(forKey: "leverArmX") }
@@ -180,14 +125,14 @@ struct RigSettings {
         set { UserDefaults.standard.set(newValue, forKey: "originOffsetYaw") }
     }
     static var captureRate: Double {
-        get { 
+        get {
             let rate = UserDefaults.standard.double(forKey: "captureRate")
             return rate == 0 ? 10.0 : rate
         }
         set { UserDefaults.standard.set(newValue, forKey: "captureRate") }
     }
     static var isGPSEnabled: Bool {
-        get { 
+        get {
             if UserDefaults.standard.object(forKey: "isGpsEnabled") != nil {
                 return UserDefaults.standard.bool(forKey: "isGpsEnabled")
             }
@@ -202,21 +147,21 @@ struct RigSettings {
         }
     }
     static var lidarXSign: Double {
-        get { 
+        get {
             let val = UserDefaults.standard.double(forKey: "lidarXSign")
             return val == 0 ? 1.0 : val
         }
         set { UserDefaults.standard.set(newValue, forKey: "lidarXSign") }
     }
     static var lidarYSign: Double {
-        get { 
+        get {
             let val = UserDefaults.standard.double(forKey: "lidarYSign")
             return val == 0 ? 1.0 : val
         }
         set { UserDefaults.standard.set(newValue, forKey: "lidarYSign") }
     }
     static var lidarZSign: Double {
-        get { 
+        get {
             let val = UserDefaults.standard.double(forKey: "lidarZSign")
             return val == 0 ? 1.0 : val
         }
@@ -257,5 +202,9 @@ struct RigSettings {
     static var ueMonitorURL: String {
         get { UserDefaults.standard.string(forKey: "ueMonitorURL") ?? "http://192.168.1.100:80" }
         set { UserDefaults.standard.set(newValue, forKey: "ueMonitorURL") }
+    }
+    static var liveCompositePreset: String {
+        get { UserDefaults.standard.string(forKey: "liveCompositePreset") ?? "UE5" }
+        set { UserDefaults.standard.set(newValue, forKey: "liveCompositePreset") }
     }
 }

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SessionsView: View {
+    var showDismissButton: Bool = false
+    @Environment(\.dismiss) private var dismiss
     @State private var sessions: [[String: Any]] = []
     @State private var selectedSession: [String: Any]?
     
@@ -35,26 +37,29 @@ struct SessionsView: View {
                 
                 VStack(spacing: 8) {
                     HStack {
-                        Image(systemName: "folder.fill")
-                            .font(.system(size: 13, weight: .bold))
-                            .foregroundColor(ProTheme.accentCyan)
-                        Text("RECORDED SESSIONS & EXPORTS")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
+                        Text("Recorded Takes")
+                            .font(.system(size: 16, weight: .bold))
                             .foregroundColor(ProTheme.textPrimary)
                         Spacer()
                         Text("\(sessions.count) Takes")
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
-                            .foregroundColor(ProTheme.accentCyan)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
+                            .font(.system(size: 12, weight: .semibold, design: .monospaced))
+                            .foregroundColor(ProTheme.accent)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
                             .background(ProTheme.cardBackground)
                             .cornerRadius(6)
+                        if showDismissButton {
+                            Button("Done") { dismiss() }
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(ProTheme.accent)
+                                .padding(.leading, 6)
+                        }
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 8)
+                    .padding(.top, 12)
 
                     WorkflowStepBanner(
-                        stepsText: "① Tap a take  →  ② Sync DSLR Photos (SLERP + Slate)  →  ③ Export .abuscan.json / COLMAP",
+                        stepsText: "Tap a take to sync DSLR photos and export .abuscan.json / COLMAP",
                         helpTopic: .sessionsSync
                     )
                     .padding(.horizontal, 16)

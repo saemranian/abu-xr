@@ -25,6 +25,10 @@ class CameraCoordinator: ObservableObject, CameraManagerDelegate {
 struct DashboardView: View {
     @ObservedObject var locationManager: LocationManager
     @ObservedObject var trackingManager: MotionAndTrackingManager
+    @ObservedObject private var clockBridge = AbuClockKitBridge.shared
+    
+    @State private var showDigitalSlate = false
+    @State private var showTakesSheet = false
     
     @AppStorage("captureRate") private var captureRate: Double = 10.0
     
@@ -84,38 +88,57 @@ struct DashboardView: View {
     var body: some View {
         NavigationView {
             ZStack {
-                // Background Radial Gradient
                 ProTheme.background
                     .ignoresSafeArea()
-                
-                RadialGradient(
-                    gradient: Gradient(colors: [Color(red: 0.0, green: 0.15, blue: 0.25), Color.clear]),
-                    center: .top,
-                    startRadius: 50,
-                    endRadius: 500
-                )
-                .ignoresSafeArea()
                 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 12) {
                         
-                        // 1. Minimalist Capture Mode & Layout Bar
-                        VStack(spacing: 8) {
+                        // 1. Compact Swiss Track Header & Capture Mode Bar
+                        VStack(spacing: 10) {
                             HStack(spacing: 8) {
-                                Image(systemName: captureMode == .dualDevice ? "camera.on.rectangle.fill" : "iphone.rear.camera")
-                                    .font(.system(size: 13, weight: .bold))
-                                    .foregroundColor(ProTheme.accentCyan)
-                                Text("CAPTURE WORKFLOW")
-                                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                                Text("Track & Scan")
+                                    .font(.system(size: 16, weight: .bold))
                                     .foregroundColor(ProTheme.textPrimary)
+
                                 Spacer()
+
+                                Button(action: { showDigitalSlate = true }) {
+                                    HStack(spacing: 5) {
+                                        Circle()
+                                            .fill(clockBridge.lockState.contains("Locked") ? ProTheme.statusNominal : ProTheme.statusWarning)
+                                            .frame(width: 6, height: 6)
+                                        Text(clockBridge.liveSmpteTimecode)
+                                            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                                            .foregroundColor(ProTheme.textPrimary)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(ProTheme.cardBackground, in: Capsule())
+                                    .overlay(Capsule().stroke(ProTheme.borderSubtle, lineWidth: 1))
+                                }
+
+                                Button(action: { showTakesSheet = true }) {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "folder")
+                                            .font(.system(size: 11.5, weight: .semibold))
+                                        Text("Takes")
+                                            .font(.system(size: 12, weight: .semibold))
+                                    }
+                                    .foregroundColor(ProTheme.textPrimary)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(ProTheme.cardBackground, in: Capsule())
+                                    .overlay(Capsule().stroke(ProTheme.borderSubtle, lineWidth: 1))
+                                }
+
                                 InfoHelpButton(topic: .loggingParams)
                             }
                             .padding(.horizontal, 16)
                             
                             Picker("Capture Setup", selection: $captureMode) {
-                                Text("🎥 DSLR Rig (Dual)").tag(CaptureMode.dualDevice)
-                                Text("📱 Single-Device (iPhone)").tag(CaptureMode.singleDevice)
+                                Text("DSLR Rig").tag(CaptureMode.dualDevice)
+                                Text("Single iPhone").tag(CaptureMode.singleDevice)
                             }
                             .pickerStyle(.segmented)
                             .padding(.horizontal, 16)
@@ -457,12 +480,18 @@ struct DashboardView: View {
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(locationManager.isGPSEnabled ? ProTheme.statusNominal.opacity(0.35) : ProTheme.statusWarning.opacity(0.35), lineWidth: 1))
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Color(red: 0.03, green: 0.05, blue: 0.12).opacity(0.96))
-                }
-            }
-            .navigationBarHidden(true)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .background(ProTheme.surface.opacity(0.96))
+        }
+        }
+        .navigationBarHidden(true)
+        .fullScreenCover(isPresented: $showDigitalSlate) {
+            AbuClockSlateView()
+        }
+        .sheet(isPresented: $showTakesSheet) {
+            SessionsView(showDismissButton: true)
+        }
         }
         .onAppear {
             locationManager.isGPSEnabled = RigSettings.isGPSEnabled

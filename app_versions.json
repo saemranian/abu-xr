@@ -1,15 +1,15 @@
 {
   "desktop": {
-    "version": "0.1.1.2",
-    "build": 105,
-    "last_build_time": "2026-10-18 13:45:35",
-    "last_task": "Fix 4K High-DPI window/font/button scaling to match Abu Clock and unify green 'A' app icon across Desktop, UE5, and iOS"
+    "version": "0.2.0.0",
+    "build": 106,
+    "last_build_time": "2026-12-05 15:05:46",
+    "last_task": "Rebrand to Abu XR Swiss Minimalist Workstation + UE5/Omniverse Composite Monitor presets"
   },
   "ios": {
-    "version": "0.0.8.1",
-    "build": 105,
-    "last_build_time": "2026-10-18 13:45:35",
-    "last_task": "Fix 4K High-DPI window/font/button scaling to match Abu Clock and unify green 'A' app icon across Desktop, UE5, and iOS"
+    "version": "0.1.0.0",
+    "build": 106,
+    "last_build_time": "2026-12-05 15:05:46",
+    "last_task": "Rebrand to Abu XR + Native RealityKit Mesh AR + Universal Link/Custom Scheme handoff + 4-tab Swiss UI redesign"
   },
   "ue_plugin": {
     "version": "0.0.0.5",
@@ -278,6 +278,24 @@
       "version": "0.0.0.5",
       "build": 5,
       "task": "Fix 4K High-DPI window/font/button scaling to match Abu Clock and unify green 'A' app icon across Desktop, UE5, and iOS"
+    },
+    {
+      "timestamp": "2026-12-05 15:05:46",
+      "component": "desktop",
+      "component_label": "Windows Workstation (Abu XR)",
+      "previous_version": "0.1.1.2",
+      "version": "0.2.0.0",
+      "build": 106,
+      "task": "Rebrand to Abu XR Swiss Minimalist Workstation + UE5/Omniverse Composite Monitor presets"
+    },
+    {
+      "timestamp": "2026-12-05 15:05:46",
+      "component": "ios",
+      "component_label": "iOS App (Abu XR)",
+      "previous_version": "0.0.8.1",
+      "version": "0.1.0.0",
+      "build": 106,
+      "task": "Rebrand to Abu XR + Native RealityKit Mesh AR + Universal Link/Custom Scheme handoff + 4-tab Swiss UI redesign"
     }
   ]
 }

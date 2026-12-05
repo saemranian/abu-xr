@@ -12,11 +12,11 @@ struct AcademyView: View {
                         // Academy Welcome Banner
                         VStack(alignment: .leading, spacing: 6) {
                             HStack {
-                                Image(systemName: "graduationcap.fill")
+                                Image(systemName: "arkit")
                                     .font(.title3)
-                                    .foregroundColor(ProTheme.accentCyan)
-                                Text("ABU TRACK & SCAN ACADEMY")
-                                    .font(.system(size: 14, weight: .black, design: .rounded))
+                                    .foregroundColor(ProTheme.accent)
+                                Text("Abu XR Field Guide")
+                                    .font(.system(size: 15, weight: .bold))
                                     .foregroundColor(ProTheme.textPrimary)
                                 Spacer()
                                 Text(VersionInfo.version)

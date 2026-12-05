@@ -1,4 +1,4 @@
-name: Compile Abu Track iOS App
+name: Compile Abu XR iOS App
 
 on:
   push:
@@ -7,37 +7,39 @@ on:
 
 jobs:
   build:
-    name: Compile SwiftUI App to IPA
-    runs-on: macos-14
-    
+    name: Compile Abu XR SwiftUI App to IPA
+    runs-on: macos-15
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
         with:
-          path: AbuTrack.swiftpm
+          path: AbuXR.swiftpm
 
-      - name: Show Available Xcode Versions
-        run: ls /Applications | grep Xcode
-
-      - name: Select Xcode Version
-        run: sudo xcode-select -s /Applications/Xcode_15.4.app
+      - name: Select Latest Available Xcode Version
+        run: |
+          echo "=== Available Xcode Installations ==="
+          ls -d /Applications/Xcode*.app || true
+          LATEST_XCODE=$(ls -d /Applications/Xcode*.app | sort -V | tail -n 1)
+          echo "Selected Xcode: $LATEST_XCODE"
+          sudo xcode-select -s "$LATEST_XCODE"
+          xcodebuild -version
 
       - name: List Available Schemes (Diagnostics)
-        working-directory: AbuTrack.swiftpm
+        working-directory: AbuXR.swiftpm
         run: |
           echo "=== List of Available Schemes ==="
           xcodebuild -list
-          
+
       - name: Compile SwiftPM App
-        working-directory: AbuTrack.swiftpm
+        working-directory: AbuXR.swiftpm
         run: |
-          # Dynamically determine the scheme
-          SCHEME="AbuTrack"
-          if xcodebuild -list | grep -q "Abu Track"; then
-            SCHEME="Abu Track"
+          SCHEME="AbuXR"
+          if xcodebuild -list | grep -q "Abu XR"; then
+            SCHEME="Abu XR"
           fi
           echo "Building scheme: $SCHEME"
-          
+
           xcodebuild -scheme "$SCHEME" \
             -destination "generic/platform=iOS" \
             -derivedDataPath ./build_output \
@@ -47,23 +49,20 @@ jobs:
             clean build
 
       - name: Package App into IPA
-        working-directory: AbuTrack.swiftpm
+        working-directory: AbuXR.swiftpm
         run: |
           mkdir -p Payload
-          # Diagnostics: print the contents of the build products directory to find the app
           echo "=== Diagnostic: Listing Build Products ==="
           find ./build_output/Build/Products -maxdepth 5 || true
-          
-          # Dynamically locate the compiled .app bundle recursively inside build output
+
           APP_PATH=$(find ./build_output -name "*.app" -type d | head -n 1)
           echo "Found compiled app bundle at: $APP_PATH"
           cp -r "$APP_PATH" Payload/
-          # Compress into an .ipa file
-          zip -r ../AbuTrack.ipa Payload
-          
+          zip -r ../AbuXR.ipa Payload
+
       - name: Upload Compiled IPA Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AbuTrack-IPA
-          path: AbuTrack.ipa
+          name: AbuXR-IPA
+          path: AbuXR.ipa
           retention-days: 7
