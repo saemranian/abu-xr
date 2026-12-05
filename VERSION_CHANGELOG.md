@@ -1,4 +1,4 @@
-# Abu Track & Scan — Component Version Control & Audit Log
+# Abu XR (formerly Abu Track & Scan) — Component Version Control & Audit Log
 
 This file is automatically maintained by [`build_version_tracker.py`](file:///c:/Users/USer/.gemini/antigravity/scratch/ios_app_cam_track_01/build_version_tracker.py).
 Every code edit to the **Windows Workstation (`win`)**, **iOS App (`ios`)**, or **Unreal Engine 5 Plugin (`ue`)** increments that component's 4-part decimal version (`vA.B.C.D`, rolling `.9` $\rightarrow$ `.1.0`) and records the implemented task.
@@ -37,3 +37,4 @@ Every code edit to the **Windows Workstation (`win`)**, **iOS App (`ios`)**, or 
 | `2026-10-18 13:45:35` | **UE5 Plugin (LiveLinkAbuTrack)** | `v0.0.0.5` | `#5` | Fix 4K High-DPI window/font/button scaling to match Abu Clock and unify green 'A' app icon across Desktop, UE5, and iOS |
 | `2026-12-05 15:05:46` | **Windows Workstation (Abu XR)** | `v0.1.1.3` | `#106` | Rebrand to Abu XR Swiss Minimalist Workstation + UE5/Omniverse Composite Monitor presets |
 | `2026-12-05 15:05:46` | **iOS App (Abu XR)** | `v0.0.8.2` | `#106` | Rebrand to Abu XR + Native RealityKit Mesh AR + Universal Link/Custom Scheme handoff + 4-tab Swiss UI redesign |
+| `2026-12-05 19:00:00` | **iOS App (Abu XR)** | `v0.0.8.3` | `#107` | Fix LiDAR occlusion toggle, unlock pinch/rotate/pan gestures on ARView, and support single-segment Abu View URLs |

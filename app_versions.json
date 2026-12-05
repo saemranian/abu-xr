@@ -6,10 +6,10 @@
     "last_task": "Rebrand to Abu XR Swiss Minimalist Workstation + UE5/Omniverse Composite Monitor presets"
   },
   "ios": {
-    "version": "0.0.8.2",
-    "build": 106,
-    "last_build_time": "2026-12-05 15:05:46",
-    "last_task": "Rebrand to Abu XR + Native RealityKit Mesh AR + Universal Link/Custom Scheme handoff + 4-tab Swiss UI redesign"
+    "version": "0.0.8.3",
+    "build": 107,
+    "last_build_time": "2026-12-05 19:00:00",
+    "last_task": "Fix LiDAR occlusion toggle, unlock pinch/rotate/pan gestures on ARView, and support single-segment Abu View URLs"
   },
   "ue_plugin": {
     "version": "0.0.0.5",
@@ -296,6 +296,15 @@
       "version": "0.0.8.2",
       "build": 106,
       "task": "Rebrand to Abu XR + Native RealityKit Mesh AR + Universal Link/Custom Scheme handoff + 4-tab Swiss UI redesign"
+    },
+    {
+      "timestamp": "2026-12-05 19:00:00",
+      "component": "ios",
+      "component_label": "iOS App (Abu XR)",
+      "previous_version": "0.0.8.2",
+      "version": "0.0.8.3",
+      "build": 107,
+      "task": "Fix LiDAR occlusion toggle, unlock pinch/rotate/pan gestures on ARView, and support single-segment Abu View URLs"
     }
   ]
 }

@@ -125,7 +125,7 @@ def append_changelog(root_dir: str, entries: list):
     changelog_path = os.path.join(root_dir, "VERSION_CHANGELOG.md")
     if not os.path.exists(changelog_path):
         header = (
-            "# Abu Track & Scan — Component Version Control & Audit Log\n\n"
+            "# Abu XR (formerly Abu Track & Scan) — Component Version Control & Audit Log\n\n"
             "This file is automatically maintained by `build_version_tracker.py`.\n"
             "Every code edit to the **Windows Workstation (`win`)**, **iOS App (`ios`)**, or "
             "**Unreal Engine 5 Plugin (`ue`)** increments that component's 4-part decimal version "
@@ -191,9 +191,9 @@ def update_versions(target: str = "all", task: str = "Version bump"):
 
     targets = []
     if target in ("win", "desktop", "all"):
-        targets.append(("desktop", "Windows Workstation (DesktopSync)"))
+        targets.append(("desktop", "Windows Workstation (Abu XR)"))
     if target in ("ios", "all"):
-        targets.append(("ios", "iOS App (Abu Track & Scan)"))
+        targets.append(("ios", "iOS App (Abu XR)"))
     if target in ("ue", "ue_plugin", "all"):
         targets.append(("ue_plugin", "UE5 Plugin (LiveLinkAbuTrack)"))
 
@@ -237,7 +237,7 @@ def update_versions(target: str = "all", task: str = "Version bump"):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Abu Track & Scan Per-Component 4-Part Version Tracker")
+    parser = argparse.ArgumentParser(description="Abu XR Per-Component 4-Part Version Tracker")
     parser.add_argument(
         "--target",
         choices=["win", "desktop", "ios", "ue", "ue_plugin", "all"],

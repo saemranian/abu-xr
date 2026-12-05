@@ -1,90 +1,93 @@
-# Abu Track & Scan — Enterprise Virtual Production Camera Tracking, LiDAR & Photogrammetry Synchronization Suite
+# Abu XR — Native RealityKit AR Viewer, 60Hz Camera Tracking, LiDAR & Virtual Production Suite
 
-**Repository:** `https://github.com/saemranian/abu-track-scan`
+> **Formerly Abu Track & Scan** · Unified under **Abu XR** (`com.saemranian.abuxr`).
+
+- **Repository:** `https://github.com/saemranian/abu-xr`
+- **Product Page:** `https://ahmademranian.dev/products/abu-xr`
+- **Documentation:** `https://ahmademranian.dev/doc/abu-xr`
 
 | Component | Latest Version | Build | Core Target |
 | :--- | :--- | :--- | :--- |
-| **Windows Workstation (`DesktopSync`)** | **`v0.1.0.4`** | `#97` | `DesktopSync/camtrack_desktop_gui.py` & `dist/abu_track_desktop.exe` |
-| **iOS App (`Abu Track & Scan`)** | **`v0.0.7.6`** | `#100` | `Sources/` (iPhone 13–17 Pro / Pro Max with LiDAR) |
-| **Unreal Engine 5 Plugin (`LiveLinkAbuTrack`)** | **`v0.0.0.2`** | `#2` | `UnrealPlugin/LiveLinkAbuTrack` (`LiveLink` + `AbuClock` Timing Engine) |
+| **Windows Workstation (`Abu XR`)** | **`v0.1.1.3`** | `#106` | `DesktopSync/camtrack_desktop_gui.py` & `dist/abu_xr_desktop.exe` |
+| **iOS / iPadOS App (`Abu XR`)** | **`v0.0.8.3`** | `#107` | `Sources/` (`AbuXR` · iPhone 13–17 Pro / Pro Max & LiDAR iPad Pro) |
+| **Unreal Engine 5 Plugin (`LiveLinkAbuTrack`)** | **`v0.0.0.5`** | `#5` | `UnrealPlugin/LiveLinkAbuTrack` (`LiveLink` + `AbuClock` Timing Engine) |
 
 ---
 
 ## Overview
 
-**Abu Track & Scan** is an end-to-end Virtual Production (ICVFX / AR) and 3D Photogrammetry / Gaussian Splatting synchronization ecosystem powered by **Abu Clock** (SMPTE ST 12-1 / ST 2059-2 Timecode Generator & Sub-Microsecond Master Clock):
+**Abu XR** is a Swiss-minimalist spatial companion, native iOS RealityKit AR viewer, and Virtual Production / 3DGS synchronization suite built for the **Abu Ecosystem** alongside **Abu View** (`ahmademranian.dev`), **Abu Clock**, and **Abu Align & Train**:
 
-1. **Abu Scan (Multi-Sensor Photogrammetry & LiDAR Capture):**
-   - Synchronizes the iOS RGB Camera (HEIC / ProRAW), iOS LiDAR Depth Scanner (`.ply`), 60Hz VIO + CoreMotion IMU + Barometer + RTK GPS telemetry (`telemetry_log.csv`), and external DSLR/Mirrorless cameras mounted via hot-shoe or multi-camera rigs.
-   - **Optical Exposure-Midpoint Timestamping:** Evaluates every photo and LiDAR depth frame at the exact optical exposure midpoint $T_{\text{mid}} = T_{\text{SOF}} + \frac{1}{2}T_{\text{exposure}}$ in 64-bit TAI nanoseconds (`tai_ns`).
-   - **Future-Time Barrier Trigger (`SCHEDULE_CAPTURE_AT` / `ABU_TRIG_V1`):** Broadcasts a 56-byte binary barrier command on UDP `50319` (`T_target = now + 50ms`) so multi-rig iOS nodes and workstation triggers fire within $\pm 50\,\mu\text{s}$.
-   - **Digital Clapper Slate & Frame-00 Optical Flash Calibration:** High-contrast SMPTE ST 2059-2 digital clapper slate with a Frame-00 (`FF == 00`) pure-white flash marker and sub-frame phase sweep bar ($\phi \in [0, 1)$), paired with an automated Frame-00 luminance detector and Quaternion SLERP interpolator on Windows.
-   - **Industry Manifest Exporters:** Exports Agisoft Metashape CSV/XML, RealityScan CSV, Postshot 3DGS JSON, COLMAP `colmap_images.txt`, and `.abuscan.json`.
+### 1. Native RealityKit AR Viewer & Abu Pages Handoff (`AR` Tab)
+- **Web-to-Native Universal Links & Custom Scheme:** Launches directly from Safari Abu Pages via scoped Apple Associated Domains (`/ar-open/*`, `/abuview/ar/*` for `com.saemranian.abuxr`) or `abuxr://ar?...` (with legacy `abutrack://` alias), fetching `/api/ar-app-clip/<pageId>` (`abu-xr-manifest-v2`).
+- **LiDAR Mesh Occlusion & RealityKit Controls:** Real-world `.mesh` depth occlusion, `.personSegmentationWithDepth`, horizontal/vertical plane raycast placement, unobstructed pinch/rotate/pan gestures, `Fit` vs `1:1` real-world metric lock, `ARWorldMap` persistence, and per-layer USD prim toggling/animation (`abu_layer_*`).
+- **Transparent Abu Page Overlay Bridge:** Embeds a transparent bottom `WKWebView` strip (`?appClipOverlay=1&abuXr=1`) wired to `WKScriptMessageHandler` (`abuXR` / `abuAppClip`) and `window.__abuXrReceiveNativeState`.
+- **Exclusive Single-`ARSession` Coordinator (`AbuXRSessionCoordinator`):** Cleanly arbitrates camera hardware ownership between the `AR` tab (`AbuXRSceneController`) and the `Track` tab (`MotionAndTrackingManager`).
 
-2. **Abu Track (Real-Time 6DoF Virtual Production & AR Compositing):**
-   - Streams 60Hz 6DoF camera tracking, hardware-intrinsic lens distortion ($f_{35\text{mm}}, k_1, k_2$), LiDAR point clouds, and 4K H.264/HEVC RTP video across Ultra-Wide (`13mm`), Main Wide (`24mm`), Telephoto (`77mm`/`120mm`), and Front TrueDepth (`180°` Dual-Camera Simultaneous ARSession) lenses.
-   - **Timecode-Stamped Telemetry Protocols:**
-     - **Enriched LiveLink JSON** (`taiNs`, `smpteTimecode`, `bcdTimecode`, `subframePhase`, `clockLockState`)
-     - **41-Byte SMPTE FreeD-TC (`0xD2`)** (29B FreeD body + 32-bit SMPTE ST 12-1 BCD timecode + 64-bit TAI nanoseconds)
-     - **29B / 37B FreeD (`0xD1`)**
-     - **OpenTrackIO (`OTrk`)** with `timing` block (`taiNs`, `smpteTimecode`, `bcdTimecode`, `subframePhase`, `frameRate`)
-   - **RFC 5285 (`0xBEDE`) RTP Header Extensions:** Embeds the 12-byte Abu Clock header (`bcdTimecode` + `taiNs`) directly into 4K H.264/HEVC RTP video packets (`ID=1, L=11`).
-   - **Unified UE5 Plugin (`LiveLinkAbuTrack`):** Combines `FLiveLinkAbuTrackSource` (`FQualifiedFrameTime` sub-frame `SceneTime` stamping), `UAbuClockTimecodeProvider`, and `UAbuClockCustomTimeStep` (`abu_clock_wait_for_next_frame` sub-frame phase-locked engine pacing) in a single Unreal Engine 5 plugin.
+### 2. Real-Time 6DoF Virtual Production & Composite Monitoring (`Track` & `Live` Tabs)
+- **60Hz ARKit VIO + LiDAR + 4K RTP Video:** Streams 6DoF camera poses, lens intrinsics ($f_{35\text{mm}}, k_1, k_2$), LiDAR depth point clouds, and H.264/HEVC RTP video with **RFC 5285 (`0xBEDE`)** 12-byte Abu Clock TAI/BCD header extensions.
+- **Timecode-Stamped Telemetry Protocols:**
+  - **Enriched LiveLink JSON** (`taiNs`, `smpteTimecode`, `bcdTimecode`, `subframePhase`, `clockLockState`)
+  - **41-Byte SMPTE FreeD-TC (`0xD2`)** & **29B/37B FreeD (`0xD1`)**
+  - **OpenTrackIO (`OTrk`)** with SMPTE ST 2059-2 timing block
+- **UE5 & NVIDIA Omniverse Composite Monitor:** 1-click presets on Windows (`02 Composite Monitor`) and iOS (`Live` tab) for **UE5 Pixel Streaming** (`:80`), **NVIDIA Omniverse WebRTC** (`:8011/streaming/webrtc-client`), and RTSP/SRT return feeds with 1-click LAN iOS URL copy.
+- **Unified UE5 Plugin (`LiveLinkAbuTrack`):** Combines `FLiveLinkAbuTrackSource` (`FQualifiedFrameTime` sub-frame `SceneTime` stamping), `UAbuClockTimecodeProvider`, and `UAbuClockCustomTimeStep`.
+
+### 3. Multi-Sensor LiDAR & DSLR 3DGS Dataset Sync (`Photo Sync` & `Spatial Map`)
+- **Dual-Device (DSLR Hot-Shoe Rig) & Single-Device (48MP ProRAW):** Captures synced poses using optical exposure-midpoint timestamping $T_{\text{mid}} = T_{\text{SOF}} + \frac{1}{2}T_{\text{exposure}}$ in 64-bit TAI nanoseconds (`tai_ns`).
+- **Digital Clapper Slate & Frame-00 Optical Flash Calibration:** Automated Frame-00 luminance solver and Quaternion SLERP interpolator, lever-arm `(dx, dy, dz)` + boresight compensation, OpenCV Brown-Conrady `.atlp` Lens Lab, Statistical Outlier Removal (SOR), and 1-click exports for **Jawset Postshot**, **Agisoft Metashape**, **Epic RealityScan**, **COLMAP**, and `.abuscan.json`.
 
 ---
 
-## Part 1: Abu Clock Synchronization Architecture
+## Part 1: Abu Clock & Abu XR Architecture
 
-```
+```text
 +-----------------------------------------------------------------------------------+
-|                WINDOWS WORKSTATION MASTER (DesktopSync v0.1.0.4)                  |
+|                WINDOWS WORKSTATION MASTER (Abu XR v0.1.1.3 / Build #106)          |
 |  - AbuClockBridge (abuclock.dll FFI / QPC + 2-State Kalman PLL / abu-clock.exe)   |
-|  - UDP 50320: ABU_ECO_V1 Auto-Discovery Beacon & Stratum-1 48B SNTP Server        |
-|  - UDP 50319: SCHEDULE_CAPTURE_AT (ABU_TRIG_V1 56B) Future-Time Barrier Trigger   |
-|  - Timecode-Aligned Telemetry & 4K Video Playout Ring Buffer + UE5 Forwarder      |
+|  - UDP 50320: ABU_ECO_V1 Discovery & Stratum-1 SNTP | UDP 50319: Capture Barrier  |
+|  - 01 Live Stage (Spout2 GPU + Forwarder) | 02 Composite Monitor (UE5 / Omniverse)|
 +-------------------+-------------------------------------------+-------------------+
-                    | UDP 50320 (Discovery/SNTP)                | Local / LAN IPC
-                    | UDP 50319 (Barrier Trigger)               v
-                    | UDP 8080 / 5000 (Track & RTP Video)  +------------------------+
-                    v                                      | UNREAL ENGINE 5.3-5.5  |
-+---------------------------------------+                  | LiveLinkAbuTrack v0.0.0.2
-| iOS APP (Abu Track & Scan v0.0.7.6)   |----------------->| - FLiveLinkAbuTrackSource
-| - AbuClockKit (Kalman PLL + ST 2059)  |  0xD2 / OTrk /   |   (SceneTime stamped)  |
-| - Exposure Midpoint (T_sof + T_exp/2) |  LiveLink JSON   | - UAbuClockTimecode    |
-| - RFC 5285 (0xBEDE) RTP Video Ext     |                  | - UAbuClockCustomStep  |
-+---------------------------------------+                  +------------------------+
+                    | UDP 50320 / 50319 / 53530                 | Local / LAN IPC
+                    | UDP 8080 / 5004 (Track & RTP Video)       v
+                    v                                      +------------------------+
++---------------------------------------+                  | UE5 / NVIDIA OMNIVERSE |
+| iOS / iPadOS APP (Abu XR v0.0.8.3)    |----------------->| LiveLinkAbuTrack v5 /  |
+| - Tab 1 AR: RealityKit + LiDAR Mesh   |  0xD2 / OTrk /   | Omniverse WebRTC       |
+| - Tab 2 Track: 60Hz VIO + Pro Camera  |  LiveLink JSON   | - SceneTime Stamped    |
+| - Tab 3 Live: UE5 / Omniverse Monitor |                  | - UAbuClockTimecode    |
+| - Tab 4 Setup: AbuClockKit & Rig      |                  +------------------------+
++---------------------------------------+
 ```
 
 ---
 
 ## Part 2: Deploying & Running the Suite
 
-### 1. iOS App (`Sources/`)
-1. Open the project in Xcode or **Swift Playgrounds** on an iPhone 13 Pro / 14 Pro / 15 Pro / 16 Pro / 17 Pro (or Pro Max).
-2. Ensure all files in `Sources/Managers/` (including `AbuClockKit.swift`, `NTPSyncClient.swift`, `CameraManager.swift`, `MotionAndTrackingManager.swift`, `TelemetryLogger.swift`, `PhotoSyncManager.swift`, `UDPStreamingManager.swift`, `LiveVideoStreamingManager.swift`, `UEMonitoringManager.swift`) and `Sources/Views/` (including `AbuClockSlateView.swift`, `DashboardView.swift`, `ContentView.swift`, `SessionsView.swift`, `SettingsView.swift`, `UEMonitorView.swift`) are included.
-3. Grant **Camera**, **Location**, **Motion**, **Photo Library**, and **Local Network** permissions.
-4. Upon launch, `AbuClockKit` automatically discovers the Windows Workstation Master on UDP `50320` (`ABU_ECO_V1`), locks its 2-state Kalman PLL via burst SNTP exchanges, and displays live SMPTE ST 2059-2 timecode and lock status (`LOCKED / MASTER / HOLDOVER`) in the top HUD bar.
+### 1. iOS / iPadOS App (`Sources/`)
+1. Open the repository in Xcode or **Swift Playgrounds** (`Package.swift` — target `Abu XR`, bundle ID `com.saemranian.abuxr`), or install the compiled `AbuXR.ipa` artifact from GitHub Actions.
+2. Grant **Camera**, **Location**, **Motion**, **Photo Library**, and **Local Network** permissions.
+3. Open any Abu Page AR link (`/ar-open/<pageId>` or `abuxr://ar?...`) directly in the **AR** tab, or switch to **Track** / **Live** / **Setup** for 60Hz Virtual Production workflows.
 
 ### 2. Windows Workstation (`DesktopSync/`)
-Run the standalone executable `dist/abu_track_desktop.exe` or launch directly via Python:
+Run `dist/abu_xr_desktop.exe` or launch directly via Python:
 ```powershell
 python DesktopSync/camtrack_desktop_gui.py
 ```
-- **Top Master Clock Bar:** Select SMPTE frame rate (`23.976 NDF`, `24 NDF`, `25 NDF`, `29.97 DF`, `29.97 NDF`, `30 NDF`, `50 NDF`, `59.94 DF`, `59.94 NDF`, `60 NDF`), open the **Digital Clapper Slate**, or click **TRIGGER CAPTURE BARRIER (+50ms)** to fire synchronized captures across all discovered iOS nodes.
-- **Tab 01 (Sync & Export):** Auto-detect the Frame-00 Optical Flash Slate photo (`AUTO-SOLVE SLATE FLASH OFFSET`), interpolate 6DoF poses at optical exposure midpoints via Quaternion SLERP, and export to Metashape, RealityScan, Postshot, `.abuscan.json`, and COLMAP `colmap_images.txt`.
-- **Tab 04 (Live Telemetry Checker):** Receive LiveLink JSON, 41B `0xD2` SMPTE FreeD-TC, 29B/37B `0xD1` FreeD, or OpenTrackIO (`OTrk`), view the timecode-aligned 3D LiDAR + 4K video Cockpit overlay, and forward to Unreal Engine.
+- **Top Studio Bar:** Monitor live SMPTE ST 2059 timecode, copy the workstation LAN IP chip, open the **Clapper Slate**, or fire **Trigger Capture (+50ms)** barriers across discovered iOS rigs.
+- **01 Live Stage & 02 Composite Monitor:** Receive 60Hz UDP telemetry (`8080`) + RTP H.264/HEVC (`5004`) via Spout2 GPU textures, forward to UE5/Omniverse (`8081`), and connect UE5 Pixel Streaming or NVIDIA Omniverse WebRTC return streams.
+- **03 Photo Sync · 04 Spatial Map · 05 Lens Lab:** Auto-solve Frame-00 slate flash offsets, interpolate DSLR poses via SLERP, clean LiDAR clouds (SOR), calibrate `.atlp` lens profiles, and export to Postshot, Metashape, RealityScan, or COLMAP.
 
 ### 3. Unreal Engine 5 Plugin (`UnrealPlugin/LiveLinkAbuTrack/`)
-1. Copy `UnrealPlugin/LiveLinkAbuTrack` into your UE5 project's `Plugins/` folder.
-2. Enable **Abu Track LiveLink & AbuClock Timing Plugin** in `Edit -> Plugins`.
-3. In **Project Settings -> Timecode**, set **Timecode Provider** to `AbuClockTimecodeProvider` and **Custom TimeStep** to `AbuClockCustomTimeStep` for hardware-disciplined frame pacing.
-4. In **Window -> Virtual Production -> Live Link**, add an **Abu Track LiveLink** source (UDP port `8080`). Incoming camera poses automatically populate `MetaData.SceneTime` (`FQualifiedFrameTime` with sub-frame phase) for Composure and Timecode Synchronizer.
+1. Copy `UnrealPlugin/LiveLinkAbuTrack` into your UE5 project's `Plugins/` directory.
+2. Enable **Abu Track & Clock Live Link** under `Edit -> Plugins`.
+3. In **Project Settings -> Timecode**, select `AbuClockTimecodeProvider` and `AbuClockCustomTimeStep`, then add the Live Link source in `Window -> Virtual Production -> Live Link` (UDP port `8081` or `8080`).
 
 ---
 
 ## Part 3: Automated Versioning & Audit Trail
 
-Every component edit is tracked via `build_version_tracker.py` using the 4-part decimal rollover scheme (`vA.B.C.D`, where `.9` rolls over to `.1.0`, e.g., `v0.1.0.9` $\rightarrow$ `v0.1.1.0`):
+Every component edit is tracked via `build_version_tracker.py` using the 4-part decimal rollover scheme (`vA.B.C.D`, e.g., `v0.1.0.9` $\rightarrow$ `v0.1.1.0`):
 
 ```powershell
 python -B build_version_tracker.py --target <win|ios|ue|all> --task "Description of change"
