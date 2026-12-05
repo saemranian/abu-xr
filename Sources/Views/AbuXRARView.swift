@@ -153,20 +153,20 @@ struct AbuXRARView: View {
             Spacer()
 
             // Minimal floating bottom utility dock
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Button(action: {
                     let next: AbuXRScaleMode = sceneController.scaleMode == .fit ? .oneToOne : .fit
                     sceneController.setScaleMode(next)
                 }) {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Image(systemName: sceneController.scaleMode == .oneToOne ? "ruler.fill" : "cube")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                         Text(sceneController.scaleMode.shortLabel)
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                     }
                     .foregroundColor(sceneController.scaleMode == .oneToOne ? ProTheme.inkOnAccent : ProTheme.textPrimary)
-                    .padding(.horizontal, 12)
-                    .frame(height: 36)
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
                     .background(
                         sceneController.scaleMode == .oneToOne ? ProTheme.accent : ProTheme.pillFill,
                         in: Capsule()
@@ -177,32 +177,48 @@ struct AbuXRARView: View {
                 Button(action: {
                     sceneController.toggleOcclusion()
                 }) {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Image(systemName: sceneController.occlusionEnabled ? "eye.fill" : "eye.slash")
-                            .font(.system(size: 12, weight: .semibold))
-                        Text(sceneController.occlusionEnabled ? "LiDAR On" : "LiDAR Off")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text("LiDAR")
+                            .font(.system(size: 11.5, weight: .semibold))
                     }
                     .foregroundColor(sceneController.occlusionEnabled ? ProTheme.inkOnAccent : ProTheme.textSecondary)
-                    .padding(.horizontal, 12)
-                    .frame(height: 36)
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
                     .background(sceneController.occlusionEnabled ? ProTheme.accent : ProTheme.pillFill, in: Capsule())
                     .overlay(Capsule().stroke(sceneController.occlusionEnabled ? ProTheme.accent : ProTheme.borderSubtle, lineWidth: 1))
+                }
+
+                Button(action: {
+                    sceneController.toggleLightingMatch()
+                }) {
+                    HStack(spacing: 4) {
+                        Image(systemName: sceneController.lightingMatchEnabled ? "sun.max.fill" : "sun.max")
+                            .font(.system(size: 11.5, weight: .semibold))
+                        Text("Light")
+                            .font(.system(size: 11.5, weight: .semibold))
+                    }
+                    .foregroundColor(sceneController.lightingMatchEnabled ? ProTheme.inkOnAccent : ProTheme.textSecondary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
+                    .background(sceneController.lightingMatchEnabled ? ProTheme.accent : ProTheme.pillFill, in: Capsule())
+                    .overlay(Capsule().stroke(sceneController.lightingMatchEnabled ? ProTheme.accent : ProTheme.borderSubtle, lineWidth: 1))
                 }
 
                 if !sceneController.layers.isEmpty {
                     Button(action: {
                         showLayersSheet = true
                     }) {
-                        HStack(spacing: 5) {
+                        HStack(spacing: 4) {
                             Image(systemName: "square.3.layers.3d")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 11.5, weight: .semibold))
                             Text("Layers")
-                                .font(.system(size: 12, weight: .semibold))
+                                .font(.system(size: 11.5, weight: .semibold))
                         }
                         .foregroundColor(ProTheme.textPrimary)
-                        .padding(.horizontal, 12)
-                        .frame(height: 36)
+                        .padding(.horizontal, 10)
+                        .frame(height: 34)
                         .background(ProTheme.pillFill, in: Capsule())
                         .overlay(Capsule().stroke(ProTheme.borderSubtle, lineWidth: 1))
                     }
@@ -211,19 +227,20 @@ struct AbuXRARView: View {
                 Button(action: {
                     sceneController.recenterModel()
                 }) {
-                    HStack(spacing: 5) {
+                    HStack(spacing: 4) {
                         Image(systemName: "scope")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                         Text("Recenter")
-                            .font(.system(size: 12, weight: .semibold))
+                            .font(.system(size: 11.5, weight: .semibold))
                     }
                     .foregroundColor(ProTheme.textPrimary)
-                    .padding(.horizontal, 12)
-                    .frame(height: 36)
+                    .padding(.horizontal, 10)
+                    .frame(height: 34)
                     .background(ProTheme.pillFill, in: Capsule())
                     .overlay(Capsule().stroke(ProTheme.borderSubtle, lineWidth: 1))
                 }
             }
+            .padding(.horizontal, 10)
             .padding(.bottom, sceneController.webOverlayURL == nil ? 16 : 82)
         }
     }

@@ -8,7 +8,7 @@ on:
 jobs:
   build:
     name: Compile Abu XR SwiftUI App to IPA
-    runs-on: macos-15
+    runs-on: xcode-27
 
     steps:
       - name: Checkout Code
@@ -24,6 +24,7 @@ jobs:
           echo "Selected Xcode: $LATEST_XCODE"
           sudo xcode-select -s "$LATEST_XCODE"
           xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version || true
 
       - name: List Available Schemes (Diagnostics)
         working-directory: AbuXR.swiftpm

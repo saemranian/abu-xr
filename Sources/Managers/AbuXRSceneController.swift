@@ -53,6 +53,7 @@ final class AbuXRSceneController: ObservableObject {
     @Published var hasActiveScene = false
     @Published var scaleMode: AbuXRScaleMode = .fit
     @Published var occlusionEnabled = true
+    @Published var lightingMatchEnabled = true
     @Published var layers: [AbuXRLayerItem] = []
     @Published var webOverlayURL: URL?
 
@@ -61,6 +62,12 @@ final class AbuXRSceneController: ObservableObject {
     private var rootAnchor: AnchorEntity?
     private var manipulationContainer: ModelEntity?
     private var modelRootEntity: Entity?
+    private var shadowCatcherPlane: ModelEntity?
+    private var keyDirectionalLight: DirectionalLight?
+    private var sessionDelegateProxy: AbuXRARSessionDelegateProxy?
+    private var splatEventSubscription: Cancellable?
+    private var lastLightUpdateTime: TimeInterval = 0
+    private var isActiveSplatScene = false
     private var layerEntities: [String: Entity] = [:]
     private var activeLoadTokens: [UUID: AnyCancellable] = [:]
     private var activeLoadTask: Task<Void, Never>?
@@ -74,6 +81,14 @@ final class AbuXRSceneController: ObservableObject {
 
     func attachARView(_ view: ARView) {
         self.arView = view
+        let proxy = AbuXRARSessionDelegateProxy { [weak self] frame in
+            Task { @MainActor [weak self] in
+                self?.updateLightEstimation(from: frame)
+            }
+        }
+        self.sessionDelegateProxy = proxy
+        view.session.delegateQueue = .main
+        view.session.delegate = proxy
         configureARSession(resetTracking: false)
     }
 
@@ -91,7 +106,8 @@ final class AbuXRSceneController: ObservableObject {
 
         let config = ARWorldTrackingConfiguration()
         config.planeDetection = [.horizontal, .vertical]
-        config.environmentTexturing = .automatic
+        config.isLightEstimationEnabled = lightingMatchEnabled
+        config.environmentTexturing = lightingMatchEnabled ? .automatic : .none
         if occlusionEnabled {
             if ARWorldTrackingConfiguration.supportsSceneReconstruction(.mesh) {
                 config.sceneReconstruction = .mesh
@@ -102,6 +118,12 @@ final class AbuXRSceneController: ObservableObject {
             arView.environment.sceneUnderstanding.options.insert([.occlusion, .receivesLighting])
         } else {
             arView.environment.sceneUnderstanding.options.remove([.occlusion, .receivesLighting])
+        }
+        if lightingMatchEnabled {
+            arView.renderOptions.remove(.disableAREnvironmentLighting)
+        } else {
+            arView.renderOptions.insert(.disableAREnvironmentLighting)
+            arView.environment.lighting.intensityExponent = 0.0
         }
 
         let options: ARSession.RunOptions = resetTracking ? [.resetTracking, .removeExistingAnchors] : []
@@ -123,6 +145,17 @@ final class AbuXRSceneController: ObservableObject {
 
     func toggleOcclusion() {
         occlusionEnabled.toggle()
+        configureARSession(resetTracking: false)
+        pushStateToWebOverlay()
+    }
+
+    func toggleLightingMatch() {
+        lightingMatchEnabled.toggle()
+        shadowCatcherPlane?.isEnabled = lightingMatchEnabled
+        keyDirectionalLight?.isEnabled = lightingMatchEnabled
+        if let root = modelRootEntity, !isActiveSplatScene {
+            applyGroundingShadows(to: root, enabled: lightingMatchEnabled)
+        }
         configureARSession(resetTracking: false)
         pushStateToWebOverlay()
     }
@@ -276,8 +309,50 @@ final class AbuXRSceneController: ObservableObject {
             throw NSError(domain: "AbuXR", code: 1, userInfo: [NSLocalizedDescriptionKey: "ARView not attached"])
         }
 
-        loadingMessage = "Building RealityKit scene..."
-        let loadedEntity = try await loadEntityCompat(contentsOf: fileURL)
+        loadingMessage = "Inspecting 3D asset..."
+        splatEventSubscription?.cancel()
+        splatEventSubscription = nil
+
+        let splatBuffers = try await Task.detached(priority: .userInitiated) {
+            try AbuXRGaussianSplatLoader.loadSplatBuffersIfPresent(from: fileURL)
+        }.value
+
+        let loadedEntity: Entity
+        let isSplatScene: Bool
+        if let buffers = splatBuffers {
+            guard AbuXRGaussianSplatLoader.supportsNativeSplatRendering else {
+                throw AbuXRSplatLoaderError.unsupportedDeviceGPU
+            }
+            isSplatScene = true
+            loadingMessage = "Uploading \(buffers.splatCount.formatted()) splats to Metal..."
+            let compositeRoot = Entity()
+            compositeRoot.name = "AbuXR_SplatRoot"
+            let splatEntity = try AbuXRGaussianSplatLoader.makeRealityKitSplatEntity(
+                from: buffers,
+                castsGroundingShadow: false
+            )
+            compositeRoot.addChild(splatEntity)
+            if let meshCompanion = try? await loadEntityCompat(contentsOf: fileURL) {
+                attachPrimitiveMeshes(from: meshCompanion, to: compositeRoot)
+            }
+            #if canImport(USDKit) && !targetEnvironment(simulator) && !targetEnvironment(macCatalyst)
+            if #available(iOS 27.0, visionOS 27.0, macOS 27.0, *) {
+                splatEventSubscription = arView.scene.subscribe(
+                    to: GaussianSplatEvents.RenderingChanged.self,
+                    on: splatEntity
+                ) { [weak self] event in
+                    if event.isRenderingLimited {
+                        self?.trackingStatus = "3DGS (GPU Limited)"
+                    }
+                }
+            }
+            #endif
+            loadedEntity = compositeRoot
+        } else {
+            isSplatScene = false
+            loadingMessage = "Building RealityKit scene..."
+            loadedEntity = try await loadEntityCompat(contentsOf: fileURL)
+        }
 
         let container = ModelEntity()
         container.name = "AbuXRManipulationRoot"
@@ -285,6 +360,7 @@ final class AbuXRSceneController: ObservableObject {
 
         let anchor = AnchorEntity(plane: .horizontal, classification: .any, minimumBounds: [0.15, 0.15])
         anchor.addChild(container)
+        attachLightingAndShadowCatcher(to: anchor, model: loadedEntity, isSplatScene: isSplatScene)
 
         arView.scene.anchors.removeAll()
         arView.scene.addAnchor(anchor)
@@ -292,11 +368,12 @@ final class AbuXRSceneController: ObservableObject {
         self.rootAnchor = anchor
         self.manipulationContainer = container
         self.modelRootEntity = loadedEntity
+        self.isActiveSplatScene = isSplatScene
         self.currentScale = 1.0
         self.currentYaw = 0.0
         self.hasActiveScene = true
         self.isPlaced = true
-        self.trackingStatus = "Anchored"
+        self.trackingStatus = isSplatScene ? "Anchored · 3DGS" : "Anchored"
 
         indexLayerEntities(loadedEntity: loadedEntity, manifestLayers: manifestLayers)
 
@@ -305,6 +382,93 @@ final class AbuXRSceneController: ObservableObject {
         }
         isTimelinePlaying = true
         pushStateToWebOverlay()
+    }
+
+    private func attachPrimitiveMeshes(from parent: Entity, to destination: Entity) {
+        for child in parent.children {
+            if child.name.hasPrefix("Primitive_") {
+                let copy = child.clone(recursive: true)
+                copy.transform = Transform(matrix: child.transformMatrix(relativeTo: nil))
+                destination.addChild(copy)
+            } else {
+                attachPrimitiveMeshes(from: child, to: destination)
+            }
+        }
+    }
+
+    private func attachLightingAndShadowCatcher(to anchor: AnchorEntity, model: Entity, isSplatScene: Bool) {
+        let shadowMesh = MeshResource.generatePlane(width: 6.0, depth: 6.0)
+        let shadowMat = OcclusionMaterial(receivesDynamicLighting: true)
+        let plane = ModelEntity(mesh: shadowMesh, materials: [shadowMat])
+        plane.name = "AbuXR_ShadowCatcher"
+        plane.position = [0, -0.001, 0]
+        plane.isEnabled = lightingMatchEnabled
+
+        let keyLight = DirectionalLight()
+        keyLight.name = "AbuXR_KeyLight"
+        keyLight.light.intensity = 1150
+        keyLight.light.color = .white
+        keyLight.light.isRealWorldProxy = true
+        keyLight.shadow = DirectionalLightComponent.Shadow(maximumDistance: 4.0, depthBias: 1.0)
+        keyLight.orientation = simd_quatf(angle: -.pi / 3.2, axis: simd_normalize(SIMD3<Float>(1.0, 0.25, 0.35)))
+        keyLight.isEnabled = lightingMatchEnabled
+
+        anchor.addChild(plane)
+        anchor.addChild(keyLight)
+        self.shadowCatcherPlane = plane
+        self.keyDirectionalLight = keyLight
+
+        if !isSplatScene {
+            applyGroundingShadows(to: model, enabled: lightingMatchEnabled)
+        }
+    }
+
+    private func applyGroundingShadows(to entity: Entity, enabled: Bool) {
+        if #available(iOS 18.0, *) {
+            if let modelEntity = entity as? ModelEntity, modelEntity.model != nil {
+                if enabled {
+                    modelEntity.components.set(GroundingShadowComponent(castsShadow: true))
+                } else {
+                    modelEntity.components.remove(GroundingShadowComponent.self)
+                }
+            }
+            for child in entity.children {
+                applyGroundingShadows(to: child, enabled: enabled)
+            }
+        }
+    }
+
+    private func updateLightEstimation(from frame: ARFrame) {
+        guard lightingMatchEnabled, let arView, let estimate = frame.lightEstimate else { return }
+        let now = frame.timestamp
+        guard now - lastLightUpdateTime >= 0.1 else { return }
+        lastLightUpdateTime = now
+
+        let lumens = max(150.0, min(2600.0, Float(estimate.ambientIntensity)))
+        let exponent = max(-1.2, min(1.2, log2(lumens / 1000.0)))
+        arView.environment.lighting.intensityExponent = exponent
+
+        if let keyDirectionalLight {
+            keyDirectionalLight.light.intensity = lumens * 1.15
+            keyDirectionalLight.light.color = Self.colorForKelvin(estimate.ambientColorTemperature)
+        }
+    }
+
+    private static func colorForKelvin(_ kelvin: CGFloat) -> UIColor {
+        let temp = max(1000.0, min(12000.0, kelvin)) / 100.0
+        let r: CGFloat
+        let g: CGFloat
+        let b: CGFloat
+        if temp <= 66.0 {
+            r = 255.0
+            g = max(0.0, min(255.0, 99.4708025861 * log(temp) - 161.1195681661))
+            b = temp <= 19.0 ? 0.0 : max(0.0, min(255.0, 138.5177312231 * log(temp - 10.0) - 305.0447927307))
+        } else {
+            r = max(0.0, min(255.0, 329.698727446 * pow(temp - 60.0, -0.1332047592)))
+            g = max(0.0, min(255.0, 288.1221695283 * pow(temp - 60.0, -0.0755148492)))
+            b = 255.0
+        }
+        return UIColor(red: r / 255.0, green: g / 255.0, blue: b / 255.0, alpha: 1.0)
     }
 
     private func loadEntityCompat(contentsOf url: URL) async throws -> Entity {
@@ -389,8 +553,9 @@ final class AbuXRSceneController: ObservableObject {
                 worldTarget.y - anchorPos.y,
                 worldTarget.z - anchorPos.z
             )
+            shadowCatcherPlane?.position = [container.position.x, container.position.y - 0.001, container.position.z]
             if state == .ended {
-                trackingStatus = "Anchored"
+                trackingStatus = isActiveSplatScene ? "Anchored · 3DGS" : "Anchored"
                 pushStateToWebOverlay()
             }
             return
@@ -406,6 +571,7 @@ final class AbuXRSceneController: ObservableObject {
         let dx = Float(translation.x) * sensitivity
         let dz = Float(-translation.y) * sensitivity
         container.position = panBaseTranslation + rNorm * dx + fNorm * dz
+        shadowCatcherPlane?.position = [container.position.x, container.position.y - 0.001, container.position.z]
     }
 
     private func indexLayerEntities(loadedEntity: Entity, manifestLayers: [AbuXRLayerItem]) {
@@ -466,10 +632,15 @@ final class AbuXRSceneController: ObservableObject {
     func clearScene() {
         activeLoadTask?.cancel()
         activeLoadTokens.removeAll()
+        splatEventSubscription?.cancel()
+        splatEventSubscription = nil
         arView?.scene.anchors.removeAll()
         rootAnchor = nil
         manipulationContainer = nil
         modelRootEntity = nil
+        shadowCatcherPlane = nil
+        keyDirectionalLight = nil
+        isActiveSplatScene = false
         layerEntities.removeAll()
         layers = []
         webOverlayURL = nil
@@ -484,7 +655,7 @@ final class AbuXRSceneController: ObservableObject {
         guard let arView else { return }
         if let result = arView.raycast(from: point, allowing: .estimatedPlane, alignment: .horizontal).first {
             moveRootAnchor(to: result.worldTransform)
-            trackingStatus = "Anchored"
+            trackingStatus = isActiveSplatScene ? "Anchored · 3DGS" : "Anchored"
             pushStateToWebOverlay()
         }
     }
@@ -495,6 +666,15 @@ final class AbuXRSceneController: ObservableObject {
         container.removeFromParent()
         container.position = .zero
         newAnchor.addChild(container)
+        if let plane = shadowCatcherPlane {
+            plane.removeFromParent()
+            plane.position = [0, -0.001, 0]
+            newAnchor.addChild(plane)
+        }
+        if let light = keyDirectionalLight {
+            light.removeFromParent()
+            newAnchor.addChild(light)
+        }
         arView.scene.anchors.removeAll()
         arView.scene.addAnchor(newAnchor)
         self.rootAnchor = newAnchor
@@ -579,5 +759,17 @@ final class AbuXRSceneController: ObservableObject {
         let cleaned = raw.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" }
         let str = String(cleaned).trimmingCharacters(in: CharacterSet(charactersIn: "_"))
         return str.isEmpty ? "abu_layer_primary" : "abu_layer_\(str)"
+    }
+}
+
+private final class AbuXRARSessionDelegateProxy: NSObject, ARSessionDelegate {
+    private let onFrame: (ARFrame) -> Void
+
+    init(onFrame: @escaping (ARFrame) -> Void) {
+        self.onFrame = onFrame
+    }
+
+    func session(_ session: ARSession, didUpdate frame: ARFrame) {
+        onFrame(frame)
     }
 }
