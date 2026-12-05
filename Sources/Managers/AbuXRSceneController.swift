@@ -17,6 +17,7 @@ struct AbuXRManifest: Decodable {
     let pageId: String
     let username: String?
     let title: String
+    let isDigitalTwin: Bool?
     let sceneMode: String?
     let has3dgsLayers: Bool?
     let isMeshOnlyScene: Bool
@@ -33,6 +34,13 @@ struct AbuXRManifest: Decodable {
         let url: String?
         let isVisible: Bool
     }
+}
+
+enum AbuXRAnimationState: String {
+    case assembled
+    case disassembling
+    case disassembled
+    case assembling
 }
 
 struct AbuXRLayerItem: Identifiable, Equatable {
@@ -54,6 +62,8 @@ final class AbuXRSceneController: ObservableObject {
     @Published var scaleMode: AbuXRScaleMode = .fit
     @Published var occlusionEnabled = true
     @Published var lightingMatchEnabled = true
+    @Published var hasModelAnimation = false
+    @Published var animationState: AbuXRAnimationState = .assembled
     @Published var layers: [AbuXRLayerItem] = []
     @Published var webOverlayURL: URL?
 
@@ -62,10 +72,16 @@ final class AbuXRSceneController: ObservableObject {
     private var rootAnchor: AnchorEntity?
     private var manipulationContainer: ModelEntity?
     private var modelRootEntity: Entity?
+    private var activeSplatEntity: Entity?
     private var shadowCatcherPlane: ModelEntity?
     private var keyDirectionalLight: DirectionalLight?
     private var sessionDelegateProxy: AbuXRARSessionDelegateProxy?
     private var splatEventSubscription: Cancellable?
+    private var animationUpdateSubscription: Cancellable?
+    private var primaryAnimationController: AnimationPlaybackController?
+    private var primaryAnimationDuration: TimeInterval = 0
+    private var currentAnimationTime: TimeInterval = 0
+    private var targetAnimationDirection: Double = 0
     private var lastLightUpdateTime: TimeInterval = 0
     private var isActiveSplatScene = false
     private var layerEntities: [String: Entity] = [:]
@@ -153,7 +169,9 @@ final class AbuXRSceneController: ObservableObject {
         lightingMatchEnabled.toggle()
         shadowCatcherPlane?.isEnabled = lightingMatchEnabled
         keyDirectionalLight?.isEnabled = lightingMatchEnabled
-        if let root = modelRootEntity, !isActiveSplatScene {
+        if isActiveSplatScene {
+            updateSplatGroundingShadow(enabled: lightingMatchEnabled)
+        } else if let root = modelRootEntity {
             applyGroundingShadows(to: root, enabled: lightingMatchEnabled)
         }
         configureARSession(resetTracking: false)
@@ -312,6 +330,17 @@ final class AbuXRSceneController: ObservableObject {
         loadingMessage = "Inspecting 3D asset..."
         splatEventSubscription?.cancel()
         splatEventSubscription = nil
+        animationUpdateSubscription?.cancel()
+        animationUpdateSubscription = nil
+        primaryAnimationController?.stop()
+        primaryAnimationController = nil
+        primaryAnimationDuration = 0
+        currentAnimationTime = 0
+        targetAnimationDirection = 0
+        hasModelAnimation = false
+        animationState = .assembled
+        isTimelinePlaying = false
+        activeSplatEntity = nil
 
         let splatBuffers = try await Task.detached(priority: .userInitiated) {
             try AbuXRGaussianSplatLoader.loadSplatBuffersIfPresent(from: fileURL)
@@ -329,8 +358,9 @@ final class AbuXRSceneController: ObservableObject {
             compositeRoot.name = "AbuXR_SplatRoot"
             let splatEntity = try AbuXRGaussianSplatLoader.makeRealityKitSplatEntity(
                 from: buffers,
-                castsGroundingShadow: false
+                castsGroundingShadow: lightingMatchEnabled
             )
+            self.activeSplatEntity = splatEntity
             compositeRoot.addChild(splatEntity)
             if let meshCompanion = try? await loadEntityCompat(contentsOf: fileURL) {
                 attachPrimitiveMeshes(from: meshCompanion, to: compositeRoot)
@@ -377,11 +407,77 @@ final class AbuXRSceneController: ObservableObject {
 
         indexLayerEntities(loadedEntity: loadedEntity, manifestLayers: manifestLayers)
 
-        loadedEntity.availableAnimations.forEach { anim in
-            loadedEntity.playAnimation(anim.repeat())
+        if let firstAnim = loadedEntity.availableAnimations.first {
+            let controller = loadedEntity.playAnimation(firstAnim, transitionDuration: 0, startsPaused: true)
+            controller.time = 0
+            self.primaryAnimationController = controller
+            self.primaryAnimationDuration = max(0.2, controller.duration)
+            self.currentAnimationTime = 0
+            self.targetAnimationDirection = 0
+            self.hasModelAnimation = true
+            self.animationState = .assembled
+            self.isTimelinePlaying = false
+            self.animationUpdateSubscription = arView.scene.subscribe(to: SceneEvents.Update.self) { [weak self] event in
+                let dt = event.deltaTime
+                Task { @MainActor [weak self] in
+                    self?.stepModelAnimation(deltaTime: dt)
+                }
+            }
         }
+        pushStateToWebOverlay()
+    }
+
+    func disassembleModel() {
+        guard hasModelAnimation, primaryAnimationController != nil else { return }
+        targetAnimationDirection = 1.0
+        animationState = .disassembling
         isTimelinePlaying = true
         pushStateToWebOverlay()
+    }
+
+    func assembleModel() {
+        guard hasModelAnimation, primaryAnimationController != nil else { return }
+        targetAnimationDirection = -1.0
+        animationState = .assembling
+        isTimelinePlaying = true
+        pushStateToWebOverlay()
+    }
+
+    func toggleDisassembleAssemble() {
+        switch animationState {
+        case .assembled, .assembling:
+            disassembleModel()
+        case .disassembled, .disassembling:
+            assembleModel()
+        }
+    }
+
+    private func stepModelAnimation(deltaTime: TimeInterval) {
+        guard targetAnimationDirection != 0,
+              let controller = primaryAnimationController,
+              primaryAnimationDuration > 0 else { return }
+        let dt = min(0.1, max(0.0, deltaTime))
+        currentAnimationTime += dt * targetAnimationDirection
+
+        if currentAnimationTime >= primaryAnimationDuration {
+            currentAnimationTime = primaryAnimationDuration
+            targetAnimationDirection = 0
+            animationState = .disassembled
+            isTimelinePlaying = false
+            controller.time = currentAnimationTime
+            pushStateToWebOverlay()
+            return
+        }
+        if currentAnimationTime <= 0 {
+            currentAnimationTime = 0
+            targetAnimationDirection = 0
+            animationState = .assembled
+            isTimelinePlaying = false
+            controller.time = 0
+            pushStateToWebOverlay()
+            return
+        }
+        controller.time = currentAnimationTime
     }
 
     private func attachPrimitiveMeshes(from parent: Entity, to destination: Entity) {
@@ -418,8 +514,20 @@ final class AbuXRSceneController: ObservableObject {
         self.shadowCatcherPlane = plane
         self.keyDirectionalLight = keyLight
 
-        if !isSplatScene {
+        if isSplatScene {
+            updateSplatGroundingShadow(enabled: lightingMatchEnabled)
+        } else {
             applyGroundingShadows(to: model, enabled: lightingMatchEnabled)
+        }
+    }
+
+    private func updateSplatGroundingShadow(enabled: Bool) {
+        if #available(iOS 18.0, *), let splat = activeSplatEntity {
+            if enabled {
+                splat.components.set(GroundingShadowComponent(castsShadow: true))
+            } else {
+                splat.components.remove(GroundingShadowComponent.self)
+            }
         }
     }
 
@@ -634,10 +742,21 @@ final class AbuXRSceneController: ObservableObject {
         activeLoadTokens.removeAll()
         splatEventSubscription?.cancel()
         splatEventSubscription = nil
+        animationUpdateSubscription?.cancel()
+        animationUpdateSubscription = nil
+        primaryAnimationController?.stop()
+        primaryAnimationController = nil
+        primaryAnimationDuration = 0
+        currentAnimationTime = 0
+        targetAnimationDirection = 0
+        hasModelAnimation = false
+        animationState = .assembled
+        isTimelinePlaying = false
         arView?.scene.anchors.removeAll()
         rootAnchor = nil
         manipulationContainer = nil
         modelRootEntity = nil
+        activeSplatEntity = nil
         shadowCatcherPlane = nil
         keyDirectionalLight = nil
         isActiveSplatScene = false
@@ -706,20 +825,30 @@ final class AbuXRSceneController: ObservableObject {
                 }
                 layerEntities[id]?.isEnabled = false
             }
-        case "timeline_toggle", "timeline_play", "timeline_pause":
-            if command.action == "timeline_play" {
-                isTimelinePlaying = true
-            } else if command.action == "timeline_pause" {
-                isTimelinePlaying = false
+        case "twin_disassemble":
+            disassembleModel()
+        case "twin_assemble":
+            assembleModel()
+        case "twin_toggle_assembly":
+            toggleDisassembleAssemble()
+        case "timeline_toggle":
+            if hasModelAnimation {
+                toggleDisassembleAssemble()
             } else {
                 isTimelinePlaying.toggle()
             }
-            if let root = modelRootEntity {
-                if isTimelinePlaying {
-                    root.availableAnimations.forEach { root.playAnimation($0.repeat()) }
-                } else {
-                    root.stopAllAnimations()
-                }
+        case "timeline_play":
+            if hasModelAnimation {
+                disassembleModel()
+            } else {
+                isTimelinePlaying = true
+            }
+        case "timeline_pause":
+            if hasModelAnimation {
+                targetAnimationDirection = 0
+                isTimelinePlaying = false
+            } else {
+                isTimelinePlaying = false
             }
         case "recenter":
             recenterModel()
@@ -746,7 +875,9 @@ final class AbuXRSceneController: ObservableObject {
             "trackingState": trackingStatus,
             "scaleMode": scaleMode.rawValue,
             "occlusionEnabled": occlusionEnabled,
-            "hiddenLayerIds": hidden
+            "hiddenLayerIds": hidden,
+            "hasModelAnimation": hasModelAnimation,
+            "animationState": animationState.rawValue
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: payload),
               let json = String(data: data, encoding: .utf8) else { return }

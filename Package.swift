@@ -13,8 +13,8 @@ let package = Package(
             targets: ["App"],
             bundleIdentifier: "com.saemranian.abuxr",
             teamIdentifier: "",
-            displayVersion: "0.0.8.4",
-            bundleVersion: "108",
+            displayVersion: "0.0.8.5",
+            bundleVersion: "109",
             appIcon: .asset("AppIcon"),
             accentColor: .presetColor(.green),
             supportedDeviceFamilies: [

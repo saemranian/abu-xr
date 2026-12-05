@@ -6,10 +6,10 @@
     "last_task": "Rebrand to Abu XR Swiss Minimalist Workstation + UE5/Omniverse Composite Monitor presets"
   },
   "ios": {
-    "version": "0.0.8.3",
-    "build": 107,
-    "last_build_time": "2026-12-05 19:00:00",
-    "last_task": "Fix LiDAR occlusion toggle, unlock pinch/rotate/pan gestures on ARView, and support single-segment Abu View URLs"
+    "version": "0.0.8.5",
+    "build": 109,
+    "last_build_time": "2026-12-05 20:42:00",
+    "last_task": "Add HeadphoneA1 Disassemble/Assemble animation playback controls, eliminate duplicate bottom overlay dock, and enable native iOS 27 3DGS GroundingShadowComponent"
   },
   "ue_plugin": {
     "version": "0.0.0.5",
@@ -305,6 +305,24 @@
       "version": "0.0.8.3",
       "build": 107,
       "task": "Fix LiDAR occlusion toggle, unlock pinch/rotate/pan gestures on ARView, and support single-segment Abu View URLs"
+    },
+    {
+      "timestamp": "2026-12-05 19:35:00",
+      "component": "ios",
+      "component_label": "iOS App (Abu XR)",
+      "previous_version": "0.0.8.3",
+      "version": "0.0.8.4",
+      "build": 108,
+      "task": "Enable iOS 27 native GaussianSplatComponent 3DGS rendering, light matching, and ARKit shadow catcher"
+    },
+    {
+      "timestamp": "2026-12-05 20:42:00",
+      "component": "ios",
+      "component_label": "iOS App (Abu XR)",
+      "previous_version": "0.0.8.4",
+      "version": "0.0.8.5",
+      "build": 109,
+      "task": "Add HeadphoneA1 Disassemble/Assemble animation playback controls, eliminate duplicate bottom overlay dock, and enable native iOS 27 3DGS GroundingShadowComponent"
     }
   ]
 }
