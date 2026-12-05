@@ -40,13 +40,24 @@ jobs:
           fi
           echo "Building scheme: $SCHEME"
 
+          set +e
           xcodebuild -scheme "$SCHEME" \
             -destination "generic/platform=iOS" \
             -derivedDataPath ./build_output \
             -configuration Release \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            clean build
+            clean build > xcodebuild.log 2>&1
+          STATUS=$?
+          set -e
+
+          tail -n 120 xcodebuild.log || true
+          if [ $STATUS -ne 0 ]; then
+            grep -E "(: error:|error: |fatal error:)" xcodebuild.log | head -n 15 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit $STATUS
+          fi
 
       - name: Package App into IPA
         working-directory: AbuXR.swiftpm
