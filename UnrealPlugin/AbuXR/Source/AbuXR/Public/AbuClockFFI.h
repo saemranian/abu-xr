@@ -49,7 +49,7 @@ typedef struct AbuClockCPose6DoF
  * if present in the system or plugin binaries, and provides a deterministic C++ SMPTE ST 2059-2 /
  * ST 12-1 fallback synthesis & hybrid sleep+spinlock engine when running standalone in UE5.
  */
-class LIVELINKABUTRACK_API FAbuClockRuntimeBridge
+class ABUXR_API FAbuClockRuntimeBridge
 {
 public:
 	static FAbuClockRuntimeBridge& Get();

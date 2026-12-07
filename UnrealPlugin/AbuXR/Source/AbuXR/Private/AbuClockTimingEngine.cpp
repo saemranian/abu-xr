@@ -3,6 +3,7 @@
 #include "AbuClockCustomTimeStep.h"
 #include "HAL/PlatformProcess.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/App.h"
 #include "Misc/DateTime.h"
 #include "Misc/Paths.h"
 #include "HttpModule.h"
@@ -31,6 +32,7 @@ FAbuClockRuntimeBridge::FAbuClockRuntimeBridge()
 {
 	TArray<FString> CandidatePaths;
 #if PLATFORM_WINDOWS
+	CandidatePaths.Add(FPaths::Combine(FPaths::ProjectPluginsDir(), TEXT("AbuXR/Binaries/Win64/abuclock.dll")));
 	CandidatePaths.Add(FPaths::Combine(FPaths::ProjectPluginsDir(), TEXT("LiveLinkAbuTrack/Binaries/Win64/abuclock.dll")));
 	CandidatePaths.Add(TEXT("C:/Users/USer/Documents/antigravity/abu-clock/target/release/abuclock.dll"));
 	CandidatePaths.Add(TEXT("abuclock.dll"));
@@ -73,7 +75,7 @@ FAbuClockRuntimeBridge::~FAbuClockRuntimeBridge()
 
 uint64 FAbuClockRuntimeBridge::NowTaiNanoseconds() const
 {
-	// UTC unix timestamp + 37s TAI offset, smoothed with high-resolution FPlatformTime::Cycles64()
+	// UTC unix timestamp + 37s TAI offset
 	const FDateTime UtcNow = FDateTime::UtcNow();
 	const int64 UnixTicks100Ns = UtcNow.GetTicks() - FDateTime(1970, 1, 1).GetTicks();
 	const uint64 UtcNs = static_cast<uint64>(FMath::Max<int64>(0, UnixTicks100Ns)) * 100ULL;
@@ -262,7 +264,7 @@ void FAbuClockRuntimeBridge::RegisterNodeWithAbuClock(const FString& HostIp, int
 	Request->SetHeader(TEXT("Content-Type"), TEXT("application/json"));
 
 	const FString Payload = FString::Printf(
-		TEXT("{\"node_id\":\"%s\",\"node_type\":\"UnrealEngine5\",\"capabilities\":[\"LiveLinkAbuTrack\",\"AbuClockTimecodeProvider\",\"AbuClockCustomTimeStep\",\"FreeD_0xD1_0xD2\",\"OpenTrackIO\"],\"listening_port\":%d}"),
+		TEXT("{\"node_id\":\"%s\",\"node_type\":\"UnrealEngine5\",\"capabilities\":[\"AbuXR\",\"AbuClockTimecodeProvider\",\"AbuClockCustomTimeStep\",\"FreeD_0xD1_0xD2\",\"OpenTrackIO\"],\"listening_port\":%d}"),
 		*NodeId,
 		UdpListeningPort
 	);
@@ -285,6 +287,10 @@ bool UAbuClockTimecodeProvider::Initialize(UEngine* InEngine)
 	SyncState = (NativeClockHandle != nullptr)
 		? ETimecodeProviderSynchronizationState::Synchronized
 		: ETimecodeProviderSynchronizationState::Error;
+	if (NativeClockHandle != nullptr)
+	{
+		FetchTimecode(CachedFrameTime);
+	}
 	return NativeClockHandle != nullptr;
 }
 
@@ -296,6 +302,34 @@ void UAbuClockTimecodeProvider::Shutdown(UEngine* InEngine)
 		NativeClockHandle = nullptr;
 	}
 	SyncState = ETimecodeProviderSynchronizationState::Closed;
+}
+
+void UAbuClockTimecodeProvider::FetchAndUpdate()
+{
+	FetchTimecode(CachedFrameTime);
+}
+
+FQualifiedFrameTime UAbuClockTimecodeProvider::GetQualifiedFrameTime() const
+{
+	if (NativeClockHandle != nullptr)
+	{
+		AbuClockCFrameSnapshot Snap{};
+		if (FAbuClockRuntimeBridge::Get().SynthesizeNow(NativeClockHandle, Snap))
+		{
+			const FTimecode Tc(
+				static_cast<int32>(Snap.hours),
+				static_cast<int32>(Snap.minutes),
+				static_cast<int32>(Snap.seconds),
+				static_cast<int32>(Snap.frames),
+				Snap.drop_frame != 0
+			);
+			const FFrameRate Rate(FMath::Max(1, FrameRateNumerator), FMath::Max(1, FrameRateDenominator));
+			const FFrameNumber FrameNum = Tc.ToFrameNumber(Rate);
+			const FFrameTime FrameTimeWithSubframe(FrameNum, static_cast<float>(FMath::Clamp(Snap.phase, 0.0, 0.999999)));
+			CachedFrameTime = FQualifiedFrameTime(FrameTimeWithSubframe, Rate);
+		}
+	}
+	return CachedFrameTime;
 }
 
 bool UAbuClockTimecodeProvider::FetchTimecode(FQualifiedFrameTime& OutFrameTime)
@@ -320,6 +354,7 @@ bool UAbuClockTimecodeProvider::FetchTimecode(FQualifiedFrameTime& OutFrameTime)
 	const FFrameNumber FrameNum = Tc.ToFrameNumber(Rate);
 	const FFrameTime FrameTimeWithSubframe(FrameNum, static_cast<float>(FMath::Clamp(Snap.phase, 0.0, 0.999999)));
 	OutFrameTime = FQualifiedFrameTime(FrameTimeWithSubframe, Rate);
+	CachedFrameTime = OutFrameTime;
 
 	LastTaiNanoseconds = static_cast<int64>(Snap.tai_ns);
 	LastSmpteTimecode = FAbuClockRuntimeBridge::FormatSmpteString(Snap.hours, Snap.minutes, Snap.seconds, Snap.frames, Snap.drop_frame != 0, Snap.phase);
@@ -343,6 +378,7 @@ bool UAbuClockCustomTimeStep::Initialize(UEngine* InEngine)
 		static_cast<uint32>(FMath::Max(1, TargetFrameRate.Denominator)),
 		bDropFrame
 	);
+	LastUpdatePlatformSeconds = 0.0;
 	State = (NativeClockHandle != nullptr)
 		? ECustomTimeStepSynchronizationState::Synchronized
 		: ECustomTimeStepSynchronizationState::Error;
@@ -356,19 +392,40 @@ void UAbuClockCustomTimeStep::Shutdown(UEngine* InEngine)
 		FAbuClockRuntimeBridge::Get().DestroyClock(NativeClockHandle);
 		NativeClockHandle = nullptr;
 	}
+	LastUpdatePlatformSeconds = 0.0;
 	State = ECustomTimeStepSynchronizationState::Closed;
 }
 
-bool UAbuClockCustomTimeStep::Execute(UEngine* InEngine)
+bool UAbuClockCustomTimeStep::UpdateTimeStep(UEngine* InEngine)
 {
 	if (NativeClockHandle == nullptr)
 	{
 		return true;
 	}
+
 	UpdateApplicationLastTime();
+
+	const double BeforeWaitSec = FPlatformTime::Seconds();
 	AbuClockCFrameSnapshot Snap{};
 	// Hybrid OS sleep + spinlock wait until exact phi = 0.0 nanosecond boundary
 	FAbuClockRuntimeBridge::Get().WaitNextTimestep(NativeClockHandle, Snap);
+	const double AfterWaitSec = FPlatformTime::Seconds();
+
+	const double NominalInterval = (TargetFrameRate.Numerator > 0 && TargetFrameRate.Denominator > 0)
+		? TargetFrameRate.AsInterval()
+		: (1.0 / 60.0);
+	const double RawDelta = (LastUpdatePlatformSeconds > 0.0)
+		? (AfterWaitSec - LastUpdatePlatformSeconds)
+		: NominalInterval;
+	LastUpdatePlatformSeconds = AfterWaitSec;
+
+	const double ClampedDelta = FMath::Clamp(RawDelta, 1e-6, 0.25);
+	const double IdleTime = FMath::Max(0.0, AfterWaitSec - BeforeWaitSec);
+
+	FApp::SetIdleTime(IdleTime);
+	FApp::SetCurrentTime(AfterWaitSec);
+	FApp::SetDeltaTime(ClampedDelta);
+
 	return false;
 }
 

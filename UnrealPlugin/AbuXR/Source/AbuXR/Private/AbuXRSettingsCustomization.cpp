@@ -1,8 +1,8 @@
-#include "LiveLinkAbuTrackSettingsCustomization.h"
+#include "AbuXRSettingsCustomization.h"
 
 #if WITH_EDITOR
 
-#include "LiveLinkAbuTrackSource.h"
+#include "AbuXRLiveLinkSource.h"
 #include "DetailLayoutBuilder.h"
 #include "DetailCategoryBuilder.h"
 #include "DetailWidgetRow.h"
@@ -17,30 +17,30 @@
 #include "Widgets/Notifications/SNotificationList.h"
 #include "Styling/AppStyle.h"
 
-#define LOCTEXT_NAMESPACE "LiveLinkAbuTrackSettingsCustomization"
+#define LOCTEXT_NAMESPACE "AbuXRSettingsCustomization"
 
-TSharedRef<IDetailCustomization> FLiveLinkAbuTrackSettingsCustomization::MakeInstance()
+TSharedRef<IDetailCustomization> FAbuXRSettingsCustomization::MakeInstance()
 {
-	return MakeShareable(new FLiveLinkAbuTrackSettingsCustomization());
+	return MakeShareable(new FAbuXRSettingsCustomization());
 }
 
-void FLiveLinkAbuTrackSettingsCustomization::CustomizeDetails(IDetailLayoutBuilder& DetailBuilder)
+void FAbuXRSettingsCustomization::CustomizeDetails(IDetailLayoutBuilder& DetailBuilder)
 {
 	TArray<TWeakObjectPtr<UObject>> Objects;
 	DetailBuilder.GetObjectsBeingCustomized(Objects);
 	if (Objects.Num() > 0)
 	{
-		EditingSettings = Cast<ULiveLinkAbuTrackSourceSettings>(Objects[0].Get());
+		EditingSettings = Cast<UAbuXRLiveLinkSourceSettings>(Objects[0].Get());
 	}
 
 	IDetailCategoryBuilder& HeaderCategory = DetailBuilder.EditCategory(
-		TEXT("00 | Abu Track & Clock Studio HUD"),
-		LOCTEXT("AbuTrackHudCategory", "Abu Track & Clock Studio HUD"),
+		TEXT("00 | Abu XR & Abu Clock Studio HUD"),
+		LOCTEXT("AbuXRHudCategory", "Abu XR & Abu Clock Studio HUD"),
 		ECategoryPriority::Important
 	);
 
 	// 1. Live SMPTE Timecode, Stream Heartbeat & Sub-Frame Phase Banner
-	HeaderCategory.AddCustomRow(LOCTEXT("LiveTimecodeRowFilter", "Abu Clock Live SMPTE Timecode"))
+	HeaderCategory.AddCustomRow(LOCTEXT("LiveTimecodeRowFilter", "Abu XR Clock Live SMPTE Timecode"))
 	.WholeRowContent()
 	[
 		SNew(SBorder)
@@ -60,7 +60,7 @@ void FLiveLinkAbuTrackSettingsCustomization::CustomizeDetails(IDetailLayoutBuild
 				.VAlign(VAlign_Center)
 				[
 					SNew(STextBlock)
-					.Text(LOCTEXT("HudHeaderLabel", "ABU CLOCK ST 2059-2 MASTER TIMECODE"))
+					.Text(LOCTEXT("HudHeaderLabel", "ABU XR • ABU CLOCK ST 2059-2 MASTER TIMECODE"))
 					.Font(IDetailLayoutBuilder::GetDetailFontBold())
 					.ColorAndOpacity(FLinearColor(0.0f, 0.90f, 1.0f, 1.0f))
 				]
@@ -69,7 +69,7 @@ void FLiveLinkAbuTrackSettingsCustomization::CustomizeDetails(IDetailLayoutBuild
 				.VAlign(VAlign_Center)
 				[
 					SNew(STextBlock)
-					.Text(this, &FLiveLinkAbuTrackSettingsCustomization::GetProtocolAndLockText)
+					.Text(this, &FAbuXRSettingsCustomization::GetProtocolAndLockText)
 					.Font(IDetailLayoutBuilder::GetDetailFont())
 					.ColorAndOpacity(FLinearColor(0.0f, 0.90f, 0.46f, 1.0f))
 				]
@@ -81,7 +81,7 @@ void FLiveLinkAbuTrackSettingsCustomization::CustomizeDetails(IDetailLayoutBuild
 			.Padding(0.0f, 2.0f, 0.0f, 4.0f)
 			[
 				SNew(STextBlock)
-				.Text(this, &FLiveLinkAbuTrackSettingsCustomization::GetLiveTimecodeText)
+				.Text(this, &FAbuXRSettingsCustomization::GetLiveTimecodeText)
 				.Font(FCoreStyle::GetDefaultFontStyle("Mono", 16))
 				.ColorAndOpacity(FLinearColor::White)
 			]
@@ -95,7 +95,7 @@ void FLiveLinkAbuTrackSettingsCustomization::CustomizeDetails(IDetailLayoutBuild
 				.HeightOverride(6.0f)
 				[
 					SNew(SProgressBar)
-					.Percent(this, &FLiveLinkAbuTrackSettingsCustomization::GetSubframePhaseValue)
+					.Percent(this, &FAbuXRSettingsCustomization::GetSubframePhaseValue)
 					.FillColorAndOpacity(FLinearColor(0.0f, 0.90f, 1.0f, 1.0f))
 				]
 			]
@@ -106,9 +106,9 @@ void FLiveLinkAbuTrackSettingsCustomization::CustomizeDetails(IDetailLayoutBuild
 			.Padding(0.0f, 0.0f, 0.0f, 8.0f)
 			[
 				SNew(STextBlock)
-				.Text(this, &FLiveLinkAbuTrackSettingsCustomization::GetStreamHealthText)
+				.Text(this, &FAbuXRSettingsCustomization::GetStreamHealthText)
 				.Font(IDetailLayoutBuilder::GetDetailFontBold())
-				.ColorAndOpacity(this, &FLiveLinkAbuTrackSettingsCustomization::GetStreamHealthColor)
+				.ColorAndOpacity(this, &FAbuXRSettingsCustomization::GetStreamHealthColor)
 			]
 
 			// 1-Click Configure Engine TimecodeProvider & CustomTimeStep Button
@@ -123,10 +123,10 @@ void FLiveLinkAbuTrackSettingsCustomization::CustomizeDetails(IDetailLayoutBuild
 					"OneClickConfigTooltip",
 					"Automatically assigns UAbuClockTimecodeProvider and UAbuClockCustomTimeStep to Unreal Engine with matching FPS and Drop-Frame settings."
 				))
-				.OnClicked(this, &FLiveLinkAbuTrackSettingsCustomization::OnConfigureEngineTimecodeClicked)
+				.OnClicked(this, &FAbuXRSettingsCustomization::OnConfigureEngineTimecodeClicked)
 				[
 					SNew(STextBlock)
-					.Text(this, &FLiveLinkAbuTrackSettingsCustomization::GetOneClickButtonText)
+					.Text(this, &FAbuXRSettingsCustomization::GetOneClickButtonText)
 					.Font(IDetailLayoutBuilder::GetDetailFontBold())
 				]
 			]
@@ -147,10 +147,10 @@ void FLiveLinkAbuTrackSettingsCustomization::CustomizeDetails(IDetailLayoutBuild
 					.Font(IDetailLayoutBuilder::GetDetailFont())
 					.Text(LOCTEXT(
 						"QuickGuideBodyText",
-						"1. Click 'Configure UE5 TimecodeProvider & Genlock (1-Click)' above to lock UE5's global Timecode & Render Loop to Abu Clock.\n"
+						"1. Click 'Configure UE5 TimecodeProvider & Genlock (1-Click)' above to lock UE 5.9's global Timecode & Render Loop to Abu Clock.\n"
 						"2. Select your CineCameraActor in the Level Outliner -> Add Component -> 'LiveLinkComponentController'.\n"
-						"3. Set Subject Representation to 'AbuTrack' (Camera Role). Focal Length, Aperture, and 6DoF Pose will now stream at 60-120Hz with deterministic SMPTE SceneTime.\n"
-						"4. Port Topology: Use UDP 8080 when streaming directly from iOS, or UDP 8081 when receiving forwarded packets from the Windows Desktop Workstation."
+						"3. Set Subject Representation to 'AbuXR' (Camera Role). Focal Length, Aperture, and 6DoF Pose will stream at 60-120Hz with deterministic SMPTE SceneTime.\n"
+						"4. Port Topology: Use UDP 8081 when receiving forwarded packets from Abu XR Desktop Workstation (recommended), or UDP 8080 when streaming directly from Abu XR iOS."
 					))
 				]
 			]
@@ -158,7 +158,7 @@ void FLiveLinkAbuTrackSettingsCustomization::CustomizeDetails(IDetailLayoutBuild
 	];
 }
 
-FReply FLiveLinkAbuTrackSettingsCustomization::OnConfigureEngineTimecodeClicked()
+FReply FAbuXRSettingsCustomization::OnConfigureEngineTimecodeClicked()
 {
 	if (EditingSettings.IsValid())
 	{
@@ -188,7 +188,7 @@ FReply FLiveLinkAbuTrackSettingsCustomization::OnConfigureEngineTimecodeClicked(
 	return FReply::Handled();
 }
 
-FText FLiveLinkAbuTrackSettingsCustomization::GetLiveTimecodeText() const
+FText FAbuXRSettingsCustomization::GetLiveTimecodeText() const
 {
 	if (EditingSettings.IsValid())
 	{
@@ -201,7 +201,7 @@ FText FLiveLinkAbuTrackSettingsCustomization::GetLiveTimecodeText() const
 	return LOCTEXT("DefaultTcText", "00:00:00;00.00   (0x00000000)");
 }
 
-FText FLiveLinkAbuTrackSettingsCustomization::GetProtocolAndLockText() const
+FText FAbuXRSettingsCustomization::GetProtocolAndLockText() const
 {
 	if (EditingSettings.IsValid())
 	{
@@ -214,7 +214,7 @@ FText FLiveLinkAbuTrackSettingsCustomization::GetProtocolAndLockText() const
 	return LOCTEXT("DefaultLockText", "[WAITING]");
 }
 
-FText FLiveLinkAbuTrackSettingsCustomization::GetStreamHealthText() const
+FText FAbuXRSettingsCustomization::GetStreamHealthText() const
 {
 	if (!EditingSettings.IsValid())
 	{
@@ -223,7 +223,8 @@ FText FLiveLinkAbuTrackSettingsCustomization::GetStreamHealthText() const
 	if (EditingSettings->ReceivedPacketCount <= 0)
 	{
 		return FText::FromString(FString::Printf(
-			TEXT("● WAITING FOR UDP STREAM ON PORT %d..."),
+			TEXT("● WAITING FOR UDP STREAM ON %s:%d..."),
+			*EditingSettings->BindIPAddress,
 			EditingSettings->Port
 		));
 	}
@@ -235,7 +236,7 @@ FText FLiveLinkAbuTrackSettingsCustomization::GetStreamHealthText() const
 	{
 		return FText::FromString(FString::Printf(
 			TEXT("● STREAM ONLINE • %lld pkts (UDP %d%s)"),
-			EditingSettings->ReceivedPacketCount,
+			static_cast<long long>(EditingSettings->ReceivedPacketCount),
 			EditingSettings->Port,
 			*OffsetTag
 		));
@@ -243,11 +244,11 @@ FText FLiveLinkAbuTrackSettingsCustomization::GetStreamHealthText() const
 	return FText::FromString(FString::Printf(
 		TEXT("● STREAM STALE / OFFLINE • Last packet %.1fs ago (%lld pkts)"),
 		ElapsedSec,
-		EditingSettings->ReceivedPacketCount
+		static_cast<long long>(EditingSettings->ReceivedPacketCount)
 	));
 }
 
-FSlateColor FLiveLinkAbuTrackSettingsCustomization::GetStreamHealthColor() const
+FSlateColor FAbuXRSettingsCustomization::GetStreamHealthColor() const
 {
 	if (!EditingSettings.IsValid() || EditingSettings->ReceivedPacketCount <= 0)
 	{
@@ -261,7 +262,7 @@ FSlateColor FLiveLinkAbuTrackSettingsCustomization::GetStreamHealthColor() const
 	return FSlateColor(FLinearColor(1.0f, 0.28f, 0.34f, 1.0f)); // Red stale
 }
 
-FText FLiveLinkAbuTrackSettingsCustomization::GetOneClickButtonText() const
+FText FAbuXRSettingsCustomization::GetOneClickButtonText() const
 {
 	if (EditingSettings.IsValid() && EditingSettings->bEngineGenlockConfigured)
 	{
@@ -270,7 +271,7 @@ FText FLiveLinkAbuTrackSettingsCustomization::GetOneClickButtonText() const
 	return LOCTEXT("OneClickConfigBtnText", "Configure UE5 TimecodeProvider & Genlock (1-Click)");
 }
 
-TOptional<float> FLiveLinkAbuTrackSettingsCustomization::GetSubframePhaseValue() const
+TOptional<float> FAbuXRSettingsCustomization::GetSubframePhaseValue() const
 {
 	if (EditingSettings.IsValid())
 	{

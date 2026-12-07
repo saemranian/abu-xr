@@ -83,7 +83,7 @@ def main():
     print(f"Saved Desktop icons:\n  {png_path}\n  {ico_path}")
 
     # 2. Unreal Engine 5 Plugin Resources (Icon128.png)
-    ue_res_dir = os.path.join(ROOT_DIR, "UnrealPlugin", "LiveLinkAbuTrack", "Resources")
+    ue_res_dir = os.path.join(ROOT_DIR, "UnrealPlugin", "AbuXR", "Resources")
     os.makedirs(ue_res_dir, exist_ok=True)
     ue_icon_128 = icon_master.resize((128, 128), getattr(Image, "Resampling", Image).LANCZOS)
     ue_icon_path = os.path.join(ue_res_dir, "Icon128.png")

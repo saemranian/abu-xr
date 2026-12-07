@@ -38,3 +38,5 @@ Every code edit to the **Windows Workstation (`win`)**, **iOS App (`ios`)**, or 
 | `2026-12-05 15:05:46` | **Windows Workstation (Abu XR)** | `v0.1.1.3` | `#106` | Rebrand to Abu XR Swiss Minimalist Workstation + UE5/Omniverse Composite Monitor presets |
 | `2026-12-05 15:05:46` | **iOS App (Abu XR)** | `v0.0.8.2` | `#106` | Rebrand to Abu XR + Native RealityKit Mesh AR + Universal Link/Custom Scheme handoff + 4-tab Swiss UI redesign |
 | `2026-12-05 19:00:00` | **iOS App (Abu XR)** | `v0.0.8.3` | `#107` | Fix LiDAR occlusion toggle, unlock pinch/rotate/pan gestures on ARView, and support single-segment Abu View URLs |
+| `2026-12-05 20:57:34` | **Windows Workstation (Abu XR)** | `v0.1.1.4` | `#107` | Harden Abu XR Desktop <-> UE 5.9 Live Link connectivity (thread-safe forwarder, OpenTrackIO/JSON timing parity, 1-click UE5 test frame) |
+| `2026-12-05 20:57:34` | **UE5 Plugin (AbuXR)** | `v0.0.0.6` | `#6` | Rename LiveLinkAbuTrack.uplugin to AbuXR.uplugin, fix UE 5.9 Timecode/CustomTimeStep APIs, add Live Link creation panel (default port 8081) & OnSettingsChanged re-binding |

@@ -88,15 +88,15 @@ BUILD_TIME = "{win_data["last_build_time"]}"
 
 
 def sync_ue_files(root_dir: str, ue_data: dict):
-    uplugin_path = os.path.join(root_dir, "UnrealPlugin", "LiveLinkAbuTrack", "LiveLinkAbuTrack.uplugin")
+    uplugin_path = os.path.join(root_dir, "UnrealPlugin", "AbuXR", "AbuXR.uplugin")
     version_h_path = os.path.join(
         root_dir,
         "UnrealPlugin",
-        "LiveLinkAbuTrack",
+        "AbuXR",
         "Source",
-        "LiveLinkAbuTrack",
+        "AbuXR",
         "Public",
-        "LiveLinkAbuTrackVersion.h"
+        "AbuXRVersion.h"
     )
 
     if os.path.exists(uplugin_path):
@@ -107,18 +107,18 @@ def sync_ue_files(root_dir: str, ue_data: dict):
         with open(uplugin_path, "w", encoding="utf-8") as f:
             json.dump(uplugin_json, f, indent="\t")
             f.write("\n")
-        print(f"Updated LiveLinkAbuTrack.uplugin -> v{ue_data['version']} (Version {ue_data['build']})")
+        print(f"Updated AbuXR.uplugin -> v{ue_data['version']} (Version {ue_data['build']})")
 
     os.makedirs(os.path.dirname(version_h_path), exist_ok=True)
     with open(version_h_path, "w", encoding="utf-8") as f:
         f.write(f"""// Generated automatically by build_version_tracker.py. Do not edit.
 #pragma once
 
-#define LIVELINK_ABUTRACK_VERSION_STRING TEXT("{ue_data["version"]}")
-#define LIVELINK_ABUTRACK_BUILD_NUMBER {ue_data["build"]}
-#define LIVELINK_ABUTRACK_BUILD_TIME TEXT("{ue_data["last_build_time"]}")
+#define ABUXR_VERSION_STRING TEXT("{ue_data["version"]}")
+#define ABUXR_BUILD_NUMBER {ue_data["build"]}
+#define ABUXR_BUILD_TIME TEXT("{ue_data["last_build_time"]}")
 """)
-    print(f"Generated LiveLinkAbuTrackVersion.h -> v{ue_data['version']}")
+    print(f"Generated AbuXRVersion.h -> v{ue_data['version']}")
 
 
 def append_changelog(root_dir: str, entries: list):
@@ -195,7 +195,7 @@ def update_versions(target: str = "all", task: str = "Version bump"):
     if target in ("ios", "all"):
         targets.append(("ios", "iOS App (Abu XR)"))
     if target in ("ue", "ue_plugin", "all"):
-        targets.append(("ue_plugin", "UE5 Plugin (LiveLinkAbuTrack)"))
+        targets.append(("ue_plugin", "UE5 Plugin (AbuXR)"))
 
     for comp_key, comp_label in targets:
         old_ver = data[comp_key].get("version", "")

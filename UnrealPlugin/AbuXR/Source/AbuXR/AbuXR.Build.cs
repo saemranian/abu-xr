@@ -1,23 +1,23 @@
 using UnrealBuildTool;
 
-public class LiveLinkAbuTrack : ModuleRules
+public class AbuXR : ModuleRules
 {
-	public LiveLinkAbuTrack(ReadOnlyTargetRules Target) : base(Target)
+	public AbuXR(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
-		
+
 		PublicIncludePaths.AddRange(
 			new string[] {
 				// Add public include paths here
 			}
 		);
-				
+
 		PrivateIncludePaths.AddRange(
 			new string[] {
 				// Add private include paths here
 			}
 		);
-			
+
 		PublicDependencyModuleNames.AddRange(
 			new string[]
 			{
@@ -29,7 +29,7 @@ public class LiveLinkAbuTrack : ModuleRules
 				"Sockets"
 			}
 		);
-			
+
 		PrivateDependencyModuleNames.AddRange(
 			new string[]
 			{
@@ -53,10 +53,9 @@ public class LiveLinkAbuTrack : ModuleRules
 				}
 			);
 		}
-		
+
 		DynamicallyLoadedModuleNames.AddRange(
-			new string[]
-			{
+			new string[] {
 				// Add dynamically loaded modules here
 			}
 		);

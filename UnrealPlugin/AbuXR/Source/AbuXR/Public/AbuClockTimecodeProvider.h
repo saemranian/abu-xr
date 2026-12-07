@@ -13,7 +13,7 @@
  * Abu Clock's disciplined OverlayClock (SMPTE ST 2059-2 / ST 12-1) with sub-frame phase.
  */
 UCLASS(Blueprintable, EditInlineNew, meta = (DisplayName = "Abu Clock SMPTE ST 2059 Timecode Provider"))
-class LIVELINKABUTRACK_API UAbuClockTimecodeProvider : public UTimecodeProvider
+class ABUXR_API UAbuClockTimecodeProvider : public UTimecodeProvider
 {
 	GENERATED_BODY()
 
@@ -50,6 +50,8 @@ public:
 	int64 LastTaiNanoseconds = 0;
 
 	virtual bool FetchTimecode(FQualifiedFrameTime& OutFrameTime) override;
+	virtual void FetchAndUpdate() override;
+	virtual FQualifiedFrameTime GetQualifiedFrameTime() const override;
 	virtual ETimecodeProviderSynchronizationState GetSynchronizationState() const override;
 	virtual bool Initialize(class UEngine* InEngine) override;
 	virtual void Shutdown(class UEngine* InEngine) override;
@@ -57,4 +59,5 @@ public:
 private:
 	AbuClockOpaqueHandle* NativeClockHandle = nullptr;
 	ETimecodeProviderSynchronizationState SyncState = ETimecodeProviderSynchronizationState::Closed;
+	mutable FQualifiedFrameTime CachedFrameTime;
 };

@@ -656,7 +656,11 @@ class CamTrackDesktopApp:
         self.cached_ws_origin_roll = 0.0
         self.cached_live_follow = True
         self.cached_live_view_mode = "Orbit"
-        self.cached_forward_enabled = False
+        self.cached_forward_enabled = True
+        self.cached_forward_host = "127.0.0.1"
+        self.cached_forward_port = 8081
+        self.cached_forward_protocol = "Live Link JSON"
+        self.cached_forward_apply_pitch_offset = True
         self.cached_receiver_auto_calibrate = True
         
         self.pose_x_var = tk.StringVar(value="0.0000 m")
@@ -1945,7 +1949,7 @@ class CamTrackDesktopApp:
         ttk.Label(dest_row, text="Port").grid(row=0, column=2, sticky="w")
         tgt_port_entry = ttk.Entry(dest_row, textvariable=self.forward_port, width=7, justify="center")
         tgt_port_entry.grid(row=0, column=3, sticky="e", padx=(6, 0))
-        HoverTooltip(tgt_port_entry, "Destination UDP Port (8081)", "Port configured in the Unreal Engine Live Link Abu Track Source.")
+        HoverTooltip(tgt_port_entry, "Destination UDP Port (8081)", "Port configured in the Unreal Engine AbuXR.uplugin Live Link Source (default: 8081).")
 
         ttk.Label(rx_forward_card, text="Protocol").grid(row=4, column=0, sticky="w", pady=3)
         proto_combo = ttk.Combobox(
@@ -1966,7 +1970,15 @@ class CamTrackDesktopApp:
 
         pitch_offset_chk = ttk.Checkbutton(rx_forward_card, text="Apply -90° UE Pitch Horizon Offset", variable=self.forward_apply_pitch_offset)
         pitch_offset_chk.grid(row=5, column=0, columnspan=2, sticky="w", pady=(3, 0))
-        HoverTooltip(pitch_offset_chk, "ARKit-to-UE5 Horizon Alignment", "Applies -90° pitch rotation when forwarding to UE5.")
+        HoverTooltip(pitch_offset_chk, "ARKit-to-UE5 Horizon Alignment", "Applies -90° pitch rotation when forwarding to UE 5.9.")
+
+        self.test_ue_link_btn = ttk.Button(rx_forward_card, text="⚡ Test UE 5.9 Link (Send 5 Frames)", command=self.send_test_frame_to_unreal)
+        self.test_ue_link_btn.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(6, 0))
+        HoverTooltip(
+            self.test_ue_link_btn,
+            "Verify Unreal Engine 5.9 Connectivity",
+            "Sends 5 calibrated test frames using the active protocol to Target IP:Port so you can confirm 'ONLINE' status in UE 5.9's AbuXR Live Link Source even before iOS streams.",
+        )
 
         # Card 3: Stage Origin & Lever-Arm (Collapsible)
         self.rx_offset_drawer = CollapsibleCard(
@@ -2701,16 +2713,16 @@ class CamTrackDesktopApp:
         add_p("Abu XR unifies native iOS ARKit viewing from Safari Abu Pages (ahmademranian.dev), sub-microsecond Abu Clock SMPTE ST 2059-2 timing, 60Hz VIO + LiDAR scanning, DSLR EXIF/3DGS dataset sync, and live Unreal Engine 5 / NVIDIA Omniverse compositing.")
         
         add_h2("1. Workspaces")
-        add_bullet("•", "Live Stage: ", "Real-time UDP telemetry receiver (Port 8080), RTP H.264/HEVC camera video decoder (Port 5004), DirectX Spout GPU texture sender ('AbuTrackVideo'), and multi-protocol UE5/Omniverse forwarder (Port 8081).")
+        add_bullet("•", "Live Stage: ", "Real-time UDP telemetry receiver (Port 8080), RTP H.264/HEVC camera video decoder (Port 5004), DirectX Spout GPU texture sender ('AbuTrackVideo'), and multi-protocol UE 5.9/Omniverse forwarder via AbuXR.uplugin (Port 8081).")
         add_bullet("•", "Composite Monitor: ", "1-click presets for UE5 Pixel Streaming, NVIDIA Omniverse WebRTC, and RTSP return feeds, plus 1-click LAN URL copy for the Abu XR iOS Live tab.")
         add_bullet("•", "Photo Sync: ", "Interpolates 60Hz–240Hz iOS VIO + GPS + Abu Clock TAI telemetry into DSLR or iOS photos and exports Metashape, .abuscan.json, and COLMAP manifests.")
         add_bullet("•", "Spatial Map: ", "Interactive 3D camera frustum & LiDAR point cloud inspector with Statistical Outlier Removal (SOR) and Postshot / Metashape / RealityScan exports.")
         add_bullet("•", "Lens Lab: ", "Sub-pixel OpenCV Brown-Conrady checkerboard solver exporting .ATLP, Metashape XML, and Postshot JSON profiles.")
         
         add_h2("2. Network Port Topology")
-        add_bullet("•", "UDP 8080 (iOS → PC Telemetry): ", "Primary 60Hz–120Hz 6DoF pose + LiDAR + Abu Clock telemetry listener on this workstation (or direct to UE5).")
+        add_bullet("•", "UDP 8080 (iOS → PC Telemetry): ", "Primary 60Hz–120Hz 6DoF pose + LiDAR + Abu Clock telemetry listener on this workstation (or direct to UE 5.9 AbuXR.uplugin).")
         add_bullet("•", "UDP 5004 (iOS → PC RTP Video): ", "Low-latency H.264 / HEVC camera video stream from iOS to the Desktop 3D Cockpit viewport and Spout GPU sender.")
-        add_bullet("•", "UDP 8081 (PC → UE5 Forwarder): ", "Re-broadcasts buffered, coordinate-aligned poses from this workstation to Unreal Engine 5 Live Link on the same PC (127.0.0.1:8081) or a render node.")
+        add_bullet("•", "UDP 8081 (PC → UE 5.9 Forwarder): ", "Re-broadcasts buffered, coordinate-aligned poses from this workstation to Unreal Engine 5.9 Abu XR Live Link on the same PC (127.0.0.1:8081) or a render node.")
         add_bullet("•", "UDP 50320 & 53530 (Abu Clock PTP & Discovery): ", "Sub-microsecond SNTP/CSPTP clock synchronization and automatic subnet node discovery.")
         add_bullet("•", "1-Click Firewall Setup: ", "In the Left Navigation Rail or Receiver Settings card, click 'Fix Firewall' to automatically whitelist all required UDP ports in Windows Defender Firewall.")
         
@@ -5694,20 +5706,22 @@ class CamTrackDesktopApp:
         import subprocess
         
         port = 8080
+        fwd_port = 8081
         v_port = 5004
         try:
             port = int(self.receiver_port.get())
+            fwd_port = int(self.forward_port.get())
             v_port = int(self.video_stream_port.get())
         except Exception:
             pass
             
-        ports_str = f"{port},{v_port},50320,53530"
+        ports_str = f"{port},{fwd_port},{v_port},50320,53530"
         logger.info(f"[DIAGNOSTICS] Prompting user to run elevated PowerShell command to add inbound UDP rules on ports {ports_str}...")
         
         ps_cmd = (
             f"Start-Process powershell -ArgumentList '-NoProfile -ExecutionPolicy Bypass -Command "
             f"New-NetFirewallRule -Direction Inbound -Action Allow -Protocol UDP -LocalPort {ports_str} "
-            f"-DisplayName \\\"ABU_TRACK_AND_SCAN_UDP\\\" -Force' -Verb RunAs"
+            f"-DisplayName \\\"ABU_XR_UDP\\\" -Force' -Verb RunAs"
         )
         
         try:
@@ -5716,7 +5730,7 @@ class CamTrackDesktopApp:
             messagebox.showinfo(
                 "Firewall Setup", 
                 f"An Administrator prompt was requested to add Windows Defender Firewall rules for UDP ports:\n"
-                f"• {port} (Telemetry)\n• {v_port} (RTP Video)\n• 50320 & 53530 (Abu Clock PTP & Discovery)\n\n"
+                f"• {port} (Telemetry)\n• {fwd_port} (UE 5.9 Forwarder)\n• {v_port} (RTP Video)\n• 50320 & 53530 (Abu Clock PTP & Discovery)\n\n"
                 f"Please accept the Windows UAC prompt to complete setup."
             )
         except Exception as e:
@@ -5785,6 +5799,10 @@ class CamTrackDesktopApp:
             self.cached_live_follow = self.live_follow.get()
             self.cached_live_view_mode = self.live_view_mode.get()
             self.cached_forward_enabled = self.forward_enabled.get()
+            self.cached_forward_host = str(self.forward_host.get()).strip() or "127.0.0.1"
+            self.cached_forward_port = int(self.forward_port.get())
+            self.cached_forward_protocol = str(self.forward_protocol.get())
+            self.cached_forward_apply_pitch_offset = bool(self.forward_apply_pitch_offset.get())
             self.cached_receiver_auto_calibrate = self.receiver_auto_calibrate.get()
             self.cached_receiver_buffer_ms = self.receiver_buffer_ms.get()
         except Exception:
@@ -6313,8 +6331,63 @@ class CamTrackDesktopApp:
             )
 
 
-    def forward_packet_to_unreal(self, parsed):
+    def send_test_frame_to_unreal(self):
+        """Dispatches 5 calibrated test frames to the configured UE 5.9 AbuXR endpoint."""
+        import socket
+        import time
+
+        self.cache_gui_variables()
+        host = getattr(self, "cached_forward_host", "127.0.0.1")
+        port = getattr(self, "cached_forward_port", 8081)
+        proto = getattr(self, "cached_forward_protocol", "Live Link JSON")
+
+        temp_sock = None
         if not self.forwarder_sock:
+            temp_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            self.forwarder_sock = temp_sock
+
+        try:
+            for i in range(5):
+                now_ts = time.time()
+                snap = self.abu_clock.synthesize_from_utc_seconds(now_ts)
+                parsed_test = {
+                    "x": 0.0,
+                    "y": 0.0,
+                    "z": 1.50,
+                    "pitch": 90.0 if getattr(self, "cached_forward_apply_pitch_offset", True) else 0.0,
+                    "yaw": float(i) * 2.0,
+                    "roll": 0.0,
+                    "timestamp": now_ts,
+                    "focalLength": 24.0,
+                    "k1": 0.0,
+                    "k2": 0.0,
+                    "taiNs": snap.tai_ns,
+                    "bcdTimecode": snap.bcd_timecode,
+                    "smpteTimecode": snap.smpte_subframe_string,
+                    "subframePhase": snap.phase,
+                    "clockLockState": snap.lock_state,
+                    "is_mapping_active": True,
+                }
+                self.forward_packet_to_unreal(parsed_test)
+                time.sleep(0.01)
+
+            msg = f"[UE 5.9 TEST LINK] Sent 5 test packets to {host}:{port} [{proto}] — verify 'ONLINE' in Unreal Live Link."
+            self.rx_log(msg)
+            self.log(msg)
+        except Exception as e:
+            logger.error(f"Failed to send UE 5.9 test frames: {e}", exc_info=True)
+            messagebox.showerror("UE 5.9 Test Failed", f"Could not send UDP test packets to {host}:{port}:\n{e}")
+        finally:
+            if temp_sock is not None:
+                try:
+                    temp_sock.close()
+                except Exception:
+                    pass
+                self.forwarder_sock = None
+
+    def forward_packet_to_unreal(self, parsed):
+        sock = self.forwarder_sock
+        if not sock:
             return
             
         try:
@@ -6323,9 +6396,9 @@ class CamTrackDesktopApp:
             import time
             import struct
             
-            host = self.forward_host.get()
-            port = self.forward_port.get()
-            proto = self.forward_protocol.get()
+            host = getattr(self, "cached_forward_host", "127.0.0.1") or "127.0.0.1"
+            port = int(getattr(self, "cached_forward_port", 8081))
+            proto = getattr(self, "cached_forward_protocol", "Live Link JSON")
             
             px, py, pz = parsed["x"], parsed["y"], parsed["z"]
             pitch, yaw, roll = parsed["pitch"], parsed["yaw"], parsed["roll"]
@@ -6336,10 +6409,10 @@ class CamTrackDesktopApp:
             
             # Synthesize or preserve Abu Clock SMPTE / TAI / BCD metadata
             snap = self.abu_clock.synthesize_from_utc_seconds(timestamp)
-            tai_ns = parsed.get("taiNs") or snap.tai_ns
-            bcd_tc = parsed.get("bcdTimecode") or snap.bcd_timecode
-            smpte_tc = parsed.get("smpteTimecode") or snap.smpte_string
-            subframe_phase = parsed.get("subframePhase", snap.phase)
+            tai_ns = int(parsed.get("taiNs") or snap.tai_ns)
+            bcd_tc = int(parsed.get("bcdTimecode") or snap.bcd_timecode)
+            smpte_tc = parsed.get("smpteTimecode") or snap.smpte_subframe_string
+            subframe_phase = float(parsed.get("subframePhase", snap.phase))
             lock_state = parsed.get("clockLockState") or snap.lock_state
             
             # Dynamic Forwarder Performance Stats
@@ -6359,12 +6432,12 @@ class CamTrackDesktopApp:
             self.root.after(0, lambda t=smpte_tc: self.forward_timecode_var.set(t))
             
             # Apply -90 degree offset around X-axis (Pitch) if enabled in Forwarder settings (ARCH-UX-01)
-            apply_pitch = self.forward_apply_pitch_offset.get() if hasattr(self, "forward_apply_pitch_offset") else True
+            apply_pitch = getattr(self, "cached_forward_apply_pitch_offset", True)
             pitch_forward = (pitch - 90.0) if apply_pitch else pitch
             
             if proto == "Live Link JSON":
                 payload = {
-                    "deviceName": "AbuTrack",
+                    "deviceName": "AbuXR",
                     "translation": [px, py, pz],
                     "rotation": [pitch_forward, yaw, roll],
                     "focalLength": focal_len,
@@ -6372,6 +6445,10 @@ class CamTrackDesktopApp:
                     "k2": k2_val,
                     "timestamp": timestamp,
                     "taiNs": tai_ns,
+                    "taiNsStr": str(tai_ns),
+                    "fpsNum": int(snap.fps_num),
+                    "fpsDen": int(snap.fps_den),
+                    "dropFrame": bool(snap.drop_frame),
                     "smpteTimecode": smpte_tc,
                     "bcdTimecode": bcd_tc,
                     "subframePhase": subframe_phase,
@@ -6385,7 +6462,7 @@ class CamTrackDesktopApp:
                     payload["new_points"] = parsed["new_points"]
                     
                 data = json.dumps(payload).encode("utf-8")
-                self.forwarder_sock.sendto(data, (host, port))
+                sock.sendto(data, (host, port))
                 
             elif proto == "SMPTE FreeD-TC (0xD2 - 41B)":
                 packet = self.abu_clock.pack_freed_d2(
@@ -6400,7 +6477,7 @@ class CamTrackDesktopApp:
                     utc_timestamp=timestamp,
                     camera_id=1,
                 )
-                self.forwarder_sock.sendto(packet, (host, port))
+                sock.sendto(packet, (host, port))
                 
             elif proto == "FreeD Binary":
                 packet = bytearray()
@@ -6435,7 +6512,7 @@ class CamTrackDesktopApp:
                 timestamp_ms = int(timestamp * 1000.0)
                 packet.extend(struct.pack(">q", timestamp_ms))
                 
-                self.forwarder_sock.sendto(packet, (host, port))
+                sock.sendto(packet, (host, port))
                 
             elif proto == "OpenTrackIO JSON":
                 payload = {
@@ -6449,11 +6526,13 @@ class CamTrackDesktopApp:
                     "timing": {
                         "mode": "external",
                         "taiNs": tai_ns,
+                        "taiNsStr": str(tai_ns),
                         "smpteTimecode": smpte_tc,
                         "bcdTimecode": bcd_tc,
                         "subframePhase": subframe_phase,
                         "clockLockState": lock_state,
-                        "frameRate": {"num": 60, "den": 1},
+                        "sampleRate": {"num": int(snap.fps_num), "denom": int(snap.fps_den), "dropFrame": bool(snap.drop_frame)},
+                        "frameRate": {"num": int(snap.fps_num), "den": int(snap.fps_den)},
                     },
                     "transforms": [
                         {
@@ -6483,7 +6562,7 @@ class CamTrackDesktopApp:
                 packet.extend(struct.pack(">I", 101))
                 packet.extend(json_bytes)
                 
-                self.forwarder_sock.sendto(packet, (host, port))
+                sock.sendto(packet, (host, port))
                 
         except Exception as e:
             logger.error("Failed to forward UDP packet", exc_info=True)
@@ -6495,7 +6574,7 @@ def kill_zombie_processes():
         current_pid = os.getpid()
         parent_pid = os.getppid() if hasattr(os, "getppid") else -1
         protected_pids = {current_pid, parent_pid}
-        for proc_name in ["abu_track_desktop.exe", "camtrack_desktop_gui.exe"]:
+        for proc_name in ["abu_xr_desktop.exe", "abu_track_desktop.exe", "camtrack_desktop_gui.exe"]:
             cmd = f'tasklist /FI "IMAGENAME eq {proc_name}" /FO CSV /NH'
             res = subprocess.run(cmd, shell=True, capture_output=True, text=True)
             for line in res.stdout.splitlines():

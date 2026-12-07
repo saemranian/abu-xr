@@ -1,9 +1,9 @@
 {
 	"FileVersion": 3,
-	"Version": 5,
-	"VersionName": "0.0.0.5",
-	"FriendlyName": "Abu Track & Clock Live Link + SMPTE ST 2059 Provider",
-	"Description": "Unified Geodetic Camera Tracking, Multi-Protocol LiveLink (JSON, FreeD 0xD1/0xD2, OpenTrackIO), and Sub-Microsecond Abu Clock SMPTE ST 2059 TimecodeProvider & CustomTimeStep for Abu Track & Scan.",
+	"Version": 6,
+	"VersionName": "0.0.0.6",
+	"FriendlyName": "Abu XR \u2014 Live Link & SMPTE ST 2059 Timing",
+	"Description": "Unified Abu XR Geodetic Camera Tracking, Multi-Protocol LiveLink (JSON, FreeD 0xD1/0xD2, OpenTrackIO), and Sub-Microsecond Abu Clock SMPTE ST 2059 TimecodeProvider & CustomTimeStep for Unreal Engine 5.9+.",
 	"Category": "Virtual Production",
 	"CreatedBy": "Abu Ecosystem / Antigravity",
 	"CreatedByURL": "",
@@ -16,7 +16,7 @@
 	"Installed": false,
 	"Modules": [
 		{
-			"Name": "LiveLinkAbuTrack",
+			"Name": "AbuXR",
 			"Type": "Runtime",
 			"LoadingPhase": "Default",
 			"PlatformAllowList": [

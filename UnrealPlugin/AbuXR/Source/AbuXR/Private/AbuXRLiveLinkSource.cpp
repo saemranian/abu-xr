@@ -1,8 +1,10 @@
-#include "LiveLinkAbuTrackSource.h"
+#include "AbuXRLiveLinkSource.h"
 #include "AbuClockTimecodeProvider.h"
 #include "AbuClockCustomTimeStep.h"
 #include "Engine/Engine.h"
 #include "Common/UdpSocketBuilder.h"
+#include "Interfaces/IPv4/IPv4Address.h"
+#include "Interfaces/IPv4/IPv4Endpoint.h"
 #include "Sockets.h"
 #include "SocketSubsystem.h"
 #include "Serialization/JsonSerializer.h"
@@ -16,8 +18,9 @@
 #include "Misc/QualifiedFrameTime.h"
 #include "ILiveLinkClient.h"
 #include "Async/Async.h"
+#include "UObject/UnrealType.h"
 
-void ULiveLinkAbuTrackSourceSettings::ConfigureEngineTimecodeAndGenlock()
+void UAbuXRLiveLinkSourceSettings::ConfigureEngineTimecodeAndGenlock()
 {
 	if (!GEngine)
 	{
@@ -43,103 +46,219 @@ void ULiveLinkAbuTrackSourceSettings::ConfigureEngineTimecodeAndGenlock()
 
 	bEngineGenlockConfigured = true;
 
-	UE_LOG(LogTemp, Log, TEXT("[AbuTrack] 1-Click Configured UE5 TimecodeProvider & CustomTimeStep (%d/%d, DF=%d)"),
+	UE_LOG(LogTemp, Log, TEXT("[AbuXR] 1-Click Configured UE5 TimecodeProvider & CustomTimeStep (%d/%d, DF=%d)"),
 		FrameRateNumerator, FrameRateDenominator, bDropFrame ? 1 : 0);
 }
 
-FLiveLinkAbuTrackSource::FLiveLinkAbuTrackSource(int32 InPort)
+FAbuXRLiveLinkSource::FAbuXRLiveLinkSource(const FAbuXRConnectionSettings& InConnectionSettings)
 	: LiveLinkClient(nullptr)
-	, UDPPort(InPort)
+	, BindIPAddress(InConnectionSettings.BindIPAddress.IsEmpty() ? TEXT("0.0.0.0") : InConnectionSettings.BindIPAddress)
+	, UDPPort(FMath::Clamp(InConnectionSettings.UDPPort > 0 ? InConnectionSettings.UDPPort : 8081, 1024, 65535))
 	, Socket(nullptr)
 	, Thread(nullptr)
 	, bIsRunning(false)
-	, SubjectName(TEXT("AbuTrack"))
+	, SubjectName(InConnectionSettings.SubjectName.IsNone() ? FName(TEXT("AbuXR")) : InConnectionSettings.SubjectName)
 	, bSubjectRegistered(false)
 	, TotalReceivedPackets(0)
 	, LastPacketPlatformSeconds(0.0)
 {
-	StartReceiverThread();
-	FAbuClockRuntimeBridge::Get().RegisterNodeWithAbuClock(
-		TEXT("127.0.0.1"),
-		7878,
-		FString::Printf(TEXT("UE5-LiveLinkAbuTrack-%s"), *FPlatformProcess::ComputerName()),
-		UDPPort
-	);
 }
 
-FLiveLinkAbuTrackSource::~FLiveLinkAbuTrackSource()
+FAbuXRLiveLinkSource::FAbuXRLiveLinkSource(int32 InPort)
+	: LiveLinkClient(nullptr)
+	, BindIPAddress(TEXT("0.0.0.0"))
+	, UDPPort(FMath::Clamp(InPort > 0 ? InPort : 8081, 1024, 65535))
+	, Socket(nullptr)
+	, Thread(nullptr)
+	, bIsRunning(false)
+	, SubjectName(TEXT("AbuXR"))
+	, bSubjectRegistered(false)
+	, TotalReceivedPackets(0)
+	, LastPacketPlatformSeconds(0.0)
+{
+}
+
+FAbuXRLiveLinkSource::~FAbuXRLiveLinkSource()
 {
 	StopReceiverThread();
 }
 
-void FLiveLinkAbuTrackSource::ReceiveClient(ILiveLinkClient* InClient, FGuid InSourceGuid)
+void FAbuXRLiveLinkSource::ReceiveClient(ILiveLinkClient* InClient, FGuid InSourceGuid)
 {
 	LiveLinkClient = InClient;
 	SourceGuid = InSourceGuid;
+
+	if (!bIsRunning)
+	{
+		StartReceiverThread();
+	}
+
+	const FString MasterHost = SavedSettings.IsValid() && !SavedSettings->AbuClockMasterHost.IsEmpty()
+		? SavedSettings->AbuClockMasterHost
+		: TEXT("127.0.0.1");
+	const int32 RestPort = SavedSettings.IsValid() ? SavedSettings->AbuClockRestPort : 7878;
+
+	FAbuClockRuntimeBridge::Get().RegisterNodeWithAbuClock(
+		MasterHost,
+		RestPort,
+		FString::Printf(TEXT("UE5-AbuXR-%s"), FPlatformProcess::ComputerName()),
+		UDPPort
+	);
 }
 
-bool FLiveLinkAbuTrackSource::IsSourceStillValid() const
+bool FAbuXRLiveLinkSource::IsSourceStillValid() const
 {
-	return bIsRunning;
+	return bIsRunning && Socket != nullptr;
 }
 
-bool FLiveLinkAbuTrackSource::RequestSourceShutdown()
+bool FAbuXRLiveLinkSource::RequestSourceShutdown()
 {
 	StopReceiverThread();
 	return true;
 }
 
-void FLiveLinkAbuTrackSource::InitializeSettings(ULiveLinkSourceSettings* Settings)
+void FAbuXRLiveLinkSource::InitializeSettings(ULiveLinkSourceSettings* Settings)
 {
-	ULiveLinkAbuTrackSourceSettings* SourceSettings = Cast<ULiveLinkAbuTrackSourceSettings>(Settings);
+	UAbuXRLiveLinkSourceSettings* SourceSettings = Cast<UAbuXRLiveLinkSourceSettings>(Settings);
 	if (SourceSettings)
 	{
+		SourceSettings->BindIPAddress = BindIPAddress;
 		SourceSettings->Port = UDPPort;
+		SourceSettings->SubjectName = SubjectName;
 		SavedSettings = SourceSettings;
+
+		FAbuXRConnectionSettings ConnSettings;
+		ConnSettings.BindIPAddress = BindIPAddress;
+		ConnSettings.UDPPort = UDPPort;
+		ConnSettings.SubjectName = SubjectName;
+		FString ExportedConnStr;
+		FAbuXRConnectionSettings::StaticStruct()->ExportText(ExportedConnStr, &ConnSettings, nullptr, nullptr, PPF_None, nullptr);
+		SourceSettings->ConnectionString = ExportedConnStr;
 	}
 }
 
-TSubclassOf<ULiveLinkSourceSettings> FLiveLinkAbuTrackSource::GetSettingsClass() const
+TSubclassOf<ULiveLinkSourceSettings> FAbuXRLiveLinkSource::GetSettingsClass() const
 {
-	return ULiveLinkAbuTrackSourceSettings::StaticClass();
+	return UAbuXRLiveLinkSourceSettings::StaticClass();
 }
 
-FText FLiveLinkAbuTrackSource::GetSourceType() const
+void FAbuXRLiveLinkSource::OnSettingsChanged(ULiveLinkSourceSettings* Settings, const FPropertyChangedEvent& PropertyChangedEvent)
 {
-	return FText::FromString(FString::Printf(TEXT("Abu Track & Clock Live Receiver (v%s)"), TEXT(LIVELINK_ABUTRACK_VERSION_STRING)));
-}
+	ILiveLinkSource::OnSettingsChanged(Settings, PropertyChangedEvent);
 
-FText FLiveLinkAbuTrackSource::GetSourceMachineName() const
-{
-	return FText::FromString(FPlatformProcess::ComputerName());
-}
-
-FText FLiveLinkAbuTrackSource::GetSourceStatus() const
-{
-	if (!bIsRunning)
+	UAbuXRLiveLinkSourceSettings* SourceSettings = Cast<UAbuXRLiveLinkSourceSettings>(Settings);
+	if (!SourceSettings)
 	{
-		return FText::FromString(TEXT("Disconnected"));
+		return;
+	}
+
+	const FName PropertyName = PropertyChangedEvent.Property ? PropertyChangedEvent.Property->GetFName() : NAME_None;
+	const FName MemberName = PropertyChangedEvent.MemberProperty ? PropertyChangedEvent.MemberProperty->GetFName() : NAME_None;
+
+	const bool bEndpointChanged =
+		PropertyName == GET_MEMBER_NAME_CHECKED(UAbuXRLiveLinkSourceSettings, Port) ||
+		MemberName == GET_MEMBER_NAME_CHECKED(UAbuXRLiveLinkSourceSettings, Port) ||
+		PropertyName == GET_MEMBER_NAME_CHECKED(UAbuXRLiveLinkSourceSettings, BindIPAddress) ||
+		MemberName == GET_MEMBER_NAME_CHECKED(UAbuXRLiveLinkSourceSettings, BindIPAddress);
+
+	const bool bSubjectChanged =
+		PropertyName == GET_MEMBER_NAME_CHECKED(UAbuXRLiveLinkSourceSettings, SubjectName) ||
+		MemberName == GET_MEMBER_NAME_CHECKED(UAbuXRLiveLinkSourceSettings, SubjectName);
+
+	if (bSubjectChanged)
+	{
+		const FName NewSubject = SourceSettings->SubjectName.IsNone() ? FName(TEXT("AbuXR")) : SourceSettings->SubjectName;
+		if (NewSubject != SubjectName)
+		{
+			if (LiveLinkClient && bSubjectRegistered)
+			{
+				LiveLinkClient->RemoveSubject_AnyThread({ SourceGuid, SubjectName });
+			}
+			SubjectName = NewSubject;
+			bSubjectRegistered = false;
+		}
+	}
+
+	if (bEndpointChanged)
+	{
+		const int32 ClampedPort = FMath::Clamp(SourceSettings->Port, 1024, 65535);
+		const FString CleanBindIP = SourceSettings->BindIPAddress.IsEmpty() ? TEXT("0.0.0.0") : SourceSettings->BindIPAddress.TrimStartAndEnd();
+		if (ClampedPort != UDPPort || CleanBindIP != BindIPAddress)
+		{
+			StopReceiverThread();
+			UDPPort = ClampedPort;
+			BindIPAddress = CleanBindIP;
+			StartReceiverThread();
+		}
+	}
+
+	if (bEndpointChanged || bSubjectChanged)
+	{
+		FAbuXRConnectionSettings ConnSettings;
+		ConnSettings.BindIPAddress = BindIPAddress;
+		ConnSettings.UDPPort = UDPPort;
+		ConnSettings.SubjectName = SubjectName;
+		FString ExportedConnStr;
+		FAbuXRConnectionSettings::StaticStruct()->ExportText(ExportedConnStr, &ConnSettings, nullptr, nullptr, PPF_None, nullptr);
+		SourceSettings->ConnectionString = ExportedConnStr;
+	}
+}
+
+FText FAbuXRLiveLinkSource::GetSourceType() const
+{
+	return FText::FromString(FString::Printf(TEXT("Abu XR Live Link (v%s)"), ABUXR_VERSION_STRING));
+}
+
+FText FAbuXRLiveLinkSource::GetSourceMachineName() const
+{
+	return FText::FromString(FString::Printf(TEXT("%s:%d (%s)"), *BindIPAddress, UDPPort, *SubjectName.ToString()));
+}
+
+FText FAbuXRLiveLinkSource::GetSourceStatus() const
+{
+	if (!bIsRunning || Socket == nullptr)
+	{
+		return FText::FromString(TEXT("Disconnected (Socket Unbound)"));
 	}
 	const int64 PktCount = TotalReceivedPackets.Load();
 	if (PktCount == 0)
 	{
-		return FText::FromString(FString::Printf(TEXT("Listening on UDP %d (Waiting for Stream...)"), UDPPort));
+		return FText::FromString(FString::Printf(TEXT("Listening on UDP %s:%d (Waiting for Stream...)"), *BindIPAddress, UDPPort));
 	}
 	const double ElapsedSec = FPlatformTime::Seconds() - LastPacketPlatformSeconds.Load();
 	if (ElapsedSec <= 2.0)
 	{
-		return FText::FromString(FString::Printf(TEXT("ONLINE • Streaming (%lld pkts | SMPTE ST 2059)"), PktCount));
+		return FText::FromString(FString::Printf(TEXT("ONLINE • Streaming (%lld pkts | SMPTE ST 2059)"), static_cast<long long>(PktCount)));
 	}
 	return FText::FromString(FString::Printf(TEXT("STALE / OFFLINE (No UDP packets for %.1fs)"), ElapsedSec));
 }
 
-void FLiveLinkAbuTrackSource::StartReceiverThread()
+FText FAbuXRLiveLinkSource::GetSourceToolTip() const
+{
+	return FText::FromString(FString::Printf(
+		TEXT("Abu XR Live Link Receiver listening on %s:%d (Subject: %s). Supports LiveLink JSON, SMPTE FreeD-TC 0xD2 (41B), FreeD 0xD1 (29B/37B), and OpenTrackIO (OTrk)."),
+		*BindIPAddress, UDPPort, *SubjectName.ToString()
+	));
+}
+
+void FAbuXRLiveLinkSource::StartReceiverThread()
 {
 	bIsRunning = true;
-	
+
+	FIPv4Address ParsedAddr = FIPv4Address::Any;
+	if (!BindIPAddress.IsEmpty() && BindIPAddress != TEXT("0.0.0.0"))
+	{
+		if (!FIPv4Address::Parse(BindIPAddress, ParsedAddr))
+		{
+			UE_LOG(LogTemp, Warning, TEXT("[AbuXR] Invalid BindIPAddress '%s'; falling back to 0.0.0.0"), *BindIPAddress);
+			ParsedAddr = FIPv4Address::Any;
+		}
+	}
+	const FIPv4Endpoint BindEndpoint(ParsedAddr, static_cast<uint16>(UDPPort));
+
 	// Bind socket with SO_REUSEADDR and 256KB buffer for high-rate telemetry + LiDAR chunks
-	Socket = FUdpSocketBuilder(TEXT("AbuTrackUDPSocket"))
-		.BoundToPort(UDPPort)
+	Socket = FUdpSocketBuilder(TEXT("AbuXRUDPSocket"))
+		.BoundToEndpoint(BindEndpoint)
 		.AsNonBlocking()
 		.WithReceiveBufferSize(256 * 1024)
 		.WithMulticastLoopback()
@@ -147,15 +266,17 @@ void FLiveLinkAbuTrackSource::StartReceiverThread()
 
 	if (Socket)
 	{
-		Thread = FRunnableThread::Create(this, TEXT("AbuTrackReceiverThread"), 0, TPri_AboveNormal);
+		Thread = FRunnableThread::Create(this, TEXT("AbuXRReceiverThread"), 0, TPri_AboveNormal);
+		UE_LOG(LogTemp, Log, TEXT("[AbuXR] Listening on UDP %s"), *BindEndpoint.ToString());
 	}
 	else
 	{
 		bIsRunning = false;
+		UE_LOG(LogTemp, Error, TEXT("[AbuXR] Failed to bind UDP socket on %s"), *BindEndpoint.ToString());
 	}
 }
 
-void FLiveLinkAbuTrackSource::StopReceiverThread()
+void FAbuXRLiveLinkSource::StopReceiverThread()
 {
 	bIsRunning = false;
 	if (Thread)
@@ -166,21 +287,31 @@ void FLiveLinkAbuTrackSource::StopReceiverThread()
 	}
 	if (Socket)
 	{
-		ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->DestroySocket(Socket);
+		Socket->Close();
+		if (ISocketSubsystem* SocketSub = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
+		{
+			SocketSub->DestroySocket(Socket);
+		}
 		Socket = nullptr;
 	}
 }
 
-uint32 FLiveLinkAbuTrackSource::Run()
+uint32 FAbuXRLiveLinkSource::Run()
 {
-	TSharedRef<FInternetAddr> SenderAddr = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->CreateInternetAddr();
+	ISocketSubsystem* SocketSub = ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM);
+	if (!SocketSub)
+	{
+		return 0;
+	}
+
+	TSharedRef<FInternetAddr> SenderAddr = SocketSub->CreateInternetAddr();
 	TArray<uint8> RecvBuffer;
 	RecvBuffer.SetNumUninitialized(65536);
 
 	while (bIsRunning)
 	{
 		uint32 Size = 0;
-		while (Socket && Socket->HasPendingData(Size))
+		while (bIsRunning && Socket && Socket->HasPendingData(Size))
 		{
 			int32 Read = 0;
 			if (Socket->RecvFrom(RecvBuffer.GetData(), RecvBuffer.Num() - 1, Read, *SenderAddr))
@@ -202,16 +333,16 @@ uint32 FLiveLinkAbuTrackSource::Run()
 	return 0;
 }
 
-void FLiveLinkAbuTrackSource::Stop()
+void FAbuXRLiveLinkSource::Stop()
 {
 	bIsRunning = false;
 }
 
-void FLiveLinkAbuTrackSource::Exit()
+void FAbuXRLiveLinkSource::Exit()
 {
 }
 
-int32 FLiveLinkAbuTrackSource::UnpackFreeD24(const uint8* Bytes3)
+int32 FAbuXRLiveLinkSource::UnpackFreeD24(const uint8* Bytes3)
 {
 	int32 Val = (static_cast<int32>(Bytes3[0]) << 16) | (static_cast<int32>(Bytes3[1]) << 8) | static_cast<int32>(Bytes3[2]);
 	if ((Val & 0x00800000) != 0)
@@ -221,7 +352,7 @@ int32 FLiveLinkAbuTrackSource::UnpackFreeD24(const uint8* Bytes3)
 	return Val;
 }
 
-uint32 FLiveLinkAbuTrackSource::ReadUInt32BE(const uint8* Bytes4)
+uint32 FAbuXRLiveLinkSource::ReadUInt32BE(const uint8* Bytes4)
 {
 	return (static_cast<uint32>(Bytes4[0]) << 24)
 		| (static_cast<uint32>(Bytes4[1]) << 16)
@@ -229,7 +360,7 @@ uint32 FLiveLinkAbuTrackSource::ReadUInt32BE(const uint8* Bytes4)
 		| static_cast<uint32>(Bytes4[3]);
 }
 
-uint64 FLiveLinkAbuTrackSource::ReadUInt64BE(const uint8* Bytes8)
+uint64 FAbuXRLiveLinkSource::ReadUInt64BE(const uint8* Bytes8)
 {
 	uint64 Result = 0;
 	for (int32 i = 0; i < 8; ++i)
@@ -239,7 +370,7 @@ uint64 FLiveLinkAbuTrackSource::ReadUInt64BE(const uint8* Bytes8)
 	return Result;
 }
 
-void FLiveLinkAbuTrackSource::ProcessRawDatagram(const uint8* Data, int32 Size)
+void FAbuXRLiveLinkSource::ProcessRawDatagram(const uint8* Data, int32 Size)
 {
 	if (!LiveLinkClient || Data == nullptr || Size <= 0)
 	{
@@ -265,7 +396,7 @@ void FLiveLinkAbuTrackSource::ProcessRawDatagram(const uint8* Data, int32 Size)
 	ProcessJsonPacket(PacketData, TEXT("LiveLink JSON"));
 }
 
-void FLiveLinkAbuTrackSource::ProcessFreeDPacket(const uint8* Data, int32 Size)
+void FAbuXRLiveLinkSource::ProcessFreeDPacket(const uint8* Data, int32 Size)
 {
 	const bool bIsD2 = (Data[0] == 0xD2 && Size >= 41);
 	const double PitchDeg = static_cast<double>(UnpackFreeD24(&Data[2])) / 32768.0;
@@ -343,11 +474,11 @@ void FLiveLinkAbuTrackSource::ProcessFreeDPacket(const uint8* Data, int32 Size)
 		TaiNs, BcdTimecode, SmpteString, SubframePhase,
 		FpsNum, FpsDen, bDropFrame,
 		TEXT("FREED_LOCKED"),
-		bIsD2 ? TEXT("FreeD-TC 0xD2 (41B)") : TEXT("FreeD 0xD1 (37B)")
+		bIsD2 ? TEXT("FreeD-TC 0xD2 (41B)") : (Size >= 37 ? TEXT("FreeD 0xD1 (37B)") : TEXT("FreeD 0xD1 (29B)"))
 	);
 }
 
-void FLiveLinkAbuTrackSource::ProcessOpenTrackIOPacket(const uint8* Data, int32 Size)
+void FAbuXRLiveLinkSource::ProcessOpenTrackIOPacket(const uint8* Data, int32 Size)
 {
 	const uint32 PayloadLen = ReadUInt32BE(&Data[9]);
 	const int32 SafeLen = FMath::Min<int32>(Size - 17, static_cast<int32>(PayloadLen));
@@ -429,8 +560,13 @@ void FLiveLinkAbuTrackSource::ProcessOpenTrackIOPacket(const uint8* Data, int32 
 	const TSharedPtr<FJsonObject>* TimingObj = nullptr;
 	if (RootObj->TryGetObjectField(TEXT("timing"), TimingObj) && TimingObj->IsValid())
 	{
+		FString TaiNsStr;
 		double TaiNsNum = 0.0;
-		if ((*TimingObj)->TryGetNumberField(TEXT("taiNs"), TaiNsNum) && TaiNsNum > 0.0)
+		if ((*TimingObj)->TryGetStringField(TEXT("taiNsStr"), TaiNsStr) && !TaiNsStr.IsEmpty())
+		{
+			TaiNs = FCString::Strtoui64(*TaiNsStr, nullptr, 10);
+		}
+		else if ((*TimingObj)->TryGetNumberField(TEXT("taiNs"), TaiNsNum) && TaiNsNum > 0.0)
 		{
 			TaiNs = static_cast<uint64>(TaiNsNum);
 		}
@@ -444,10 +580,13 @@ void FLiveLinkAbuTrackSource::ProcessOpenTrackIOPacket(const uint8* Data, int32 
 		(*TimingObj)->TryGetStringField(TEXT("clockLockState"), LockState);
 
 		const TSharedPtr<FJsonObject>* RateObj = nullptr;
-		if ((*TimingObj)->TryGetObjectField(TEXT("sampleRate"), RateObj) && RateObj->IsValid())
+		if (((*TimingObj)->TryGetObjectField(TEXT("sampleRate"), RateObj) || (*TimingObj)->TryGetObjectField(TEXT("frameRate"), RateObj)) && RateObj->IsValid())
 		{
 			(*RateObj)->TryGetNumberField(TEXT("num"), FpsNum);
-			(*RateObj)->TryGetNumberField(TEXT("denom"), FpsDen);
+			if (!(*RateObj)->TryGetNumberField(TEXT("denom"), FpsDen))
+			{
+				(*RateObj)->TryGetNumberField(TEXT("den"), FpsDen);
+			}
 			(*RateObj)->TryGetBoolField(TEXT("dropFrame"), bDropFrame);
 		}
 	}
@@ -480,7 +619,7 @@ void FLiveLinkAbuTrackSource::ProcessOpenTrackIOPacket(const uint8* Data, int32 
 	);
 }
 
-void FLiveLinkAbuTrackSource::ProcessJsonPacket(const FString& PacketData, const FString& ProtocolLabel)
+void FAbuXRLiveLinkSource::ProcessJsonPacket(const FString& PacketData, const FString& ProtocolLabel)
 {
 	TSharedPtr<FJsonObject> JsonObject;
 	TSharedRef<TJsonReader<>> Reader = TJsonReaderFactory<>::Create(PacketData);
@@ -531,8 +670,13 @@ void FLiveLinkAbuTrackSource::ProcessJsonPacket(const FString& PacketData, const
 	JsonObject->TryGetBoolField(TEXT("dropFrame"), bDropFrame);
 
 	uint64 TaiNs = 0;
+	FString TaiNsStr;
 	double TaiNsDouble = 0.0;
-	if (JsonObject->TryGetNumberField(TEXT("taiNs"), TaiNsDouble) && TaiNsDouble > 0.0)
+	if (JsonObject->TryGetStringField(TEXT("taiNsStr"), TaiNsStr) && !TaiNsStr.IsEmpty())
+	{
+		TaiNs = FCString::Strtoui64(*TaiNsStr, nullptr, 10);
+	}
+	else if (JsonObject->TryGetNumberField(TEXT("taiNs"), TaiNsDouble) && TaiNsDouble > 0.0)
 	{
 		TaiNs = static_cast<uint64>(TaiNsDouble);
 	}
@@ -593,7 +737,7 @@ void FLiveLinkAbuTrackSource::ProcessJsonPacket(const FString& PacketData, const
 	);
 }
 
-void FLiveLinkAbuTrackSource::PushSynchronizedCameraFrame(
+void FAbuXRLiveLinkSource::PushSynchronizedCameraFrame(
 	double XCm,
 	double YCm,
 	double ZCm,
@@ -647,24 +791,24 @@ void FLiveLinkAbuTrackSource::PushSynchronizedCameraFrame(
 	double FinalFocalLength = FocalLengthMm;
 	if (SavedSettings.IsValid())
 	{
-		ULiveLinkAbuTrackSourceSettings* SettingsToUpdate = SavedSettings.Get();
+		TWeakObjectPtr<UAbuXRLiveLinkSourceSettings> WeakSettings = SavedSettings;
 		const FString BcdHex = FString::Printf(TEXT("0x%08X"), BcdTimecode);
-		AsyncTask(ENamedThreads::GameThread, [SettingsToUpdate, FocalLengthMm, K1Val, K2Val, ProtocolLabel, SmpteString, BcdHex, TaiNs, SubframePhase, LockState, NewPacketCount, NowWallSec, bOffsetsApplied]()
+		AsyncTask(ENamedThreads::GameThread, [WeakSettings, FocalLengthMm, K1Val, K2Val, ProtocolLabel, SmpteString, BcdHex, TaiNs, SubframePhase, LockState, NewPacketCount, NowWallSec, bOffsetsApplied]()
 		{
-			if (SettingsToUpdate && SettingsToUpdate->IsValidLowLevel())
+			if (UAbuXRLiveLinkSourceSettings* SettingsObj = WeakSettings.Get())
 			{
-				SettingsToUpdate->LiveFocalLength = static_cast<float>(FocalLengthMm);
-				SettingsToUpdate->K1 = static_cast<float>(K1Val);
-				SettingsToUpdate->K2 = static_cast<float>(K2Val);
-				SettingsToUpdate->ActiveProtocol = ProtocolLabel;
-				SettingsToUpdate->LiveSmpteTimecode = SmpteString;
-				SettingsToUpdate->LiveBcdTimecodeHex = BcdHex;
-				SettingsToUpdate->LiveTaiNanoseconds = static_cast<int64>(TaiNs);
-				SettingsToUpdate->LiveSubframePhase = static_cast<float>(SubframePhase);
-				SettingsToUpdate->ClockLockState = LockState;
-				SettingsToUpdate->ReceivedPacketCount = NewPacketCount;
-				SettingsToUpdate->LastPacketWallTimeSec = NowWallSec;
-				SettingsToUpdate->bUpstreamOffsetsApplied = bOffsetsApplied;
+				SettingsObj->LiveFocalLength = static_cast<float>(FocalLengthMm);
+				SettingsObj->K1 = static_cast<float>(K1Val);
+				SettingsObj->K2 = static_cast<float>(K2Val);
+				SettingsObj->ActiveProtocol = ProtocolLabel;
+				SettingsObj->LiveSmpteTimecode = SmpteString;
+				SettingsObj->LiveBcdTimecodeHex = BcdHex;
+				SettingsObj->LiveTaiNanoseconds = static_cast<int64>(TaiNs);
+				SettingsObj->LiveSubframePhase = static_cast<float>(SubframePhase);
+				SettingsObj->ClockLockState = LockState;
+				SettingsObj->ReceivedPacketCount = NewPacketCount;
+				SettingsObj->LastPacketWallTimeSec = NowWallSec;
+				SettingsObj->bUpstreamOffsetsApplied = bOffsetsApplied;
 			}
 		});
 
@@ -686,7 +830,7 @@ void FLiveLinkAbuTrackSource::PushSynchronizedCameraFrame(
 
 	CameraFrameData.MetaData.StringMetaData.Add(TEXT("SmpteTimecode"), SmpteString);
 	CameraFrameData.MetaData.StringMetaData.Add(TEXT("BcdTimecode"), FString::Printf(TEXT("0x%08X"), BcdTimecode));
-	CameraFrameData.MetaData.StringMetaData.Add(TEXT("TaiNanoseconds"), FString::Printf(TEXT("%llu"), TaiNs));
+	CameraFrameData.MetaData.StringMetaData.Add(TEXT("TaiNanoseconds"), FString::Printf(TEXT("%llu"), static_cast<unsigned long long>(TaiNs)));
 	CameraFrameData.MetaData.StringMetaData.Add(TEXT("SubframePhase"), FString::SanitizeFloat(SubframePhase));
 	CameraFrameData.MetaData.StringMetaData.Add(TEXT("ClockLockState"), LockState);
 	CameraFrameData.MetaData.StringMetaData.Add(TEXT("Protocol"), ProtocolLabel);

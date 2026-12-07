@@ -1,9 +1,9 @@
 {
   "desktop": {
-    "version": "0.1.1.3",
-    "build": 106,
-    "last_build_time": "2026-12-05 15:05:46",
-    "last_task": "Rebrand to Abu XR Swiss Minimalist Workstation + UE5/Omniverse Composite Monitor presets"
+    "version": "0.1.1.4",
+    "build": 107,
+    "last_build_time": "2026-12-05 20:57:34",
+    "last_task": "Harden Abu XR Desktop <-> UE 5.9 Live Link connectivity (thread-safe forwarder, OpenTrackIO/JSON timing parity, 1-click UE5 test frame)"
   },
   "ios": {
     "version": "0.0.8.5",
@@ -12,10 +12,10 @@
     "last_task": "Add HeadphoneA1 Disassemble/Assemble animation playback controls, eliminate duplicate bottom overlay dock, and enable native iOS 27 3DGS GroundingShadowComponent"
   },
   "ue_plugin": {
-    "version": "0.0.0.5",
-    "build": 5,
-    "last_build_time": "2026-10-18 13:45:35",
-    "last_task": "Fix 4K High-DPI window/font/button scaling to match Abu Clock and unify green 'A' app icon across Desktop, UE5, and iOS"
+    "version": "0.0.0.6",
+    "build": 6,
+    "last_build_time": "2026-12-05 20:57:34",
+    "last_task": "Rename LiveLinkAbuTrack.uplugin to AbuXR.uplugin, fix UE 5.9 Timecode/CustomTimeStep APIs, add Live Link creation panel (default port 8081) & OnSettingsChanged re-binding"
   },
   "history": [
     {
@@ -323,6 +323,24 @@
       "version": "0.0.8.5",
       "build": 109,
       "task": "Add HeadphoneA1 Disassemble/Assemble animation playback controls, eliminate duplicate bottom overlay dock, and enable native iOS 27 3DGS GroundingShadowComponent"
+    },
+    {
+      "timestamp": "2026-12-05 20:57:34",
+      "component": "desktop",
+      "component_label": "Windows Workstation (Abu XR)",
+      "previous_version": "0.1.1.3",
+      "version": "0.1.1.4",
+      "build": 107,
+      "task": "Harden Abu XR Desktop <-> UE 5.9 Live Link connectivity (thread-safe forwarder, OpenTrackIO/JSON timing parity, 1-click UE5 test frame)"
+    },
+    {
+      "timestamp": "2026-12-05 20:57:34",
+      "component": "ue_plugin",
+      "component_label": "UE5 Plugin (AbuXR)",
+      "previous_version": "0.0.0.5",
+      "version": "0.0.0.6",
+      "build": 6,
+      "task": "Rename LiveLinkAbuTrack.uplugin to AbuXR.uplugin, fix UE 5.9 Timecode/CustomTimeStep APIs, add Live Link creation panel (default port 8081) & OnSettingsChanged re-binding"
     }
   ]
 }

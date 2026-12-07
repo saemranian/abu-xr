@@ -350,7 +350,7 @@ class AbuClockBridge:
             payload = json.dumps(
                 {
                     "node_id": f"WinWorkstation-{socket.gethostname()}",
-                    "node_type": "AbuTrackDesktop",
+                    "node_type": "AbuXRDesktop",
                     "capabilities": [
                         "LiveReceiver",
                         "PhotoSync_SLERP",

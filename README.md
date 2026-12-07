@@ -10,7 +10,7 @@
 | :--- | :--- | :--- | :--- |
 | **Windows Workstation (`Abu XR`)** | **`v0.1.1.3`** | `#106` | `DesktopSync/camtrack_desktop_gui.py` & `dist/abu_xr_desktop.exe` |
 | **iOS / iPadOS App (`Abu XR`)** | **`v0.0.8.3`** | `#107` | `Sources/` (`AbuXR` · iPhone 13–17 Pro / Pro Max & LiDAR iPad Pro) |
-| **Unreal Engine 5 Plugin (`LiveLinkAbuTrack`)** | **`v0.0.0.5`** | `#5` | `UnrealPlugin/LiveLinkAbuTrack` (`LiveLink` + `AbuClock` Timing Engine) |
+| **Unreal Engine 5 Plugin (`AbuXR`)** | **`v0.0.0.5`** | `#5` | `UnrealPlugin/AbuXR/AbuXR.uplugin` (`AbuXR` · UE 5.9+ `LiveLink` + `AbuClock` Timing Engine) |
 
 ---
 
@@ -31,7 +31,7 @@
   - **41-Byte SMPTE FreeD-TC (`0xD2`)** & **29B/37B FreeD (`0xD1`)**
   - **OpenTrackIO (`OTrk`)** with SMPTE ST 2059-2 timing block
 - **UE5 & NVIDIA Omniverse Composite Monitor:** 1-click presets on Windows (`02 Composite Monitor`) and iOS (`Live` tab) for **UE5 Pixel Streaming** (`:80`), **NVIDIA Omniverse WebRTC** (`:8011/streaming/webrtc-client`), and RTSP/SRT return feeds with 1-click LAN iOS URL copy.
-- **Unified UE5 Plugin (`LiveLinkAbuTrack`):** Combines `FLiveLinkAbuTrackSource` (`FQualifiedFrameTime` sub-frame `SceneTime` stamping), `UAbuClockTimecodeProvider`, and `UAbuClockCustomTimeStep`.
+- **Unified UE5 Plugin (`AbuXR.uplugin`):** Combines `FAbuXRLiveLinkSource` (`FQualifiedFrameTime` sub-frame `SceneTime` stamping, UE 5.9+ ready), `UAbuClockTimecodeProvider`, and `UAbuClockCustomTimeStep`.
 
 ### 3. Multi-Sensor LiDAR & DSLR 3DGS Dataset Sync (`Photo Sync` & `Spatial Map`)
 - **Dual-Device (DSLR Hot-Shoe Rig) & Single-Device (48MP ProRAW):** Captures synced poses using optical exposure-midpoint timestamping $T_{\text{mid}} = T_{\text{SOF}} + \frac{1}{2}T_{\text{exposure}}$ in 64-bit TAI nanoseconds (`tai_ns`).
@@ -51,8 +51,8 @@
                     | UDP 50320 / 50319 / 53530                 | Local / LAN IPC
                     | UDP 8080 / 5004 (Track & RTP Video)       v
                     v                                      +------------------------+
-+---------------------------------------+                  | UE5 / NVIDIA OMNIVERSE |
-| iOS / iPadOS APP (Abu XR v0.0.8.3)    |----------------->| LiveLinkAbuTrack v5 /  |
++---------------------------------------+                  | UE 5.9 / OMNIVERSE     |
+| iOS / iPadOS APP (Abu XR v0.0.8.5)    |----------------->| AbuXR.uplugin /        |
 | - Tab 1 AR: RealityKit + LiDAR Mesh   |  0xD2 / OTrk /   | Omniverse WebRTC       |
 | - Tab 2 Track: 60Hz VIO + Pro Camera  |  LiveLink JSON   | - SceneTime Stamped    |
 | - Tab 3 Live: UE5 / Omniverse Monitor |                  | - UAbuClockTimecode    |
@@ -78,10 +78,10 @@ python DesktopSync/camtrack_desktop_gui.py
 - **01 Live Stage & 02 Composite Monitor:** Receive 60Hz UDP telemetry (`8080`) + RTP H.264/HEVC (`5004`) via Spout2 GPU textures, forward to UE5/Omniverse (`8081`), and connect UE5 Pixel Streaming or NVIDIA Omniverse WebRTC return streams.
 - **03 Photo Sync · 04 Spatial Map · 05 Lens Lab:** Auto-solve Frame-00 slate flash offsets, interpolate DSLR poses via SLERP, clean LiDAR clouds (SOR), calibrate `.atlp` lens profiles, and export to Postshot, Metashape, RealityScan, or COLMAP.
 
-### 3. Unreal Engine 5 Plugin (`UnrealPlugin/LiveLinkAbuTrack/`)
-1. Copy `UnrealPlugin/LiveLinkAbuTrack` into your UE5 project's `Plugins/` directory.
-2. Enable **Abu Track & Clock Live Link** under `Edit -> Plugins`.
-3. In **Project Settings -> Timecode**, select `AbuClockTimecodeProvider` and `AbuClockCustomTimeStep`, then add the Live Link source in `Window -> Virtual Production -> Live Link` (UDP port `8081` or `8080`).
+### 3. Unreal Engine 5.9+ Plugin (`UnrealPlugin/AbuXR/AbuXR.uplugin`)
+1. Copy `UnrealPlugin/AbuXR` into your UE 5.9 project's `Plugins/` directory (containing `AbuXR.uplugin`).
+2. Enable **Abu XR — Live Link & SMPTE ST 2059 Timing** under `Edit -> Plugins`.
+3. In `Window -> Virtual Production -> Live Link`, click `+ Source -> Abu XR Live Link` (`Desktop Forwarder (8081)` or `Direct iOS (8080)`), and click **Configure UE5 TimecodeProvider & Genlock (1-Click)** to bind `AbuClockTimecodeProvider` and `AbuClockCustomTimeStep`.
 
 ---
 

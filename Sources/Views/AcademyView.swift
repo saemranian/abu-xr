@@ -86,7 +86,7 @@ struct AcademyView: View {
                                 color: .orange,
                                 content: """
                                 • **UDP 8080 (Primary Telemetry):** iOS → Windows Workstation (`Live Link JSON`, `FreeD D1 37B`, `FreeD-TC D2 41B`, or `OpenTrackIO JSON`).
-                                • **UDP 8081 (Workstation Forwarder):** Windows Workstation → Unreal Engine 5 (`LiveLinkAbuTrack` plugin). Allows both apps to run on the same PC without port conflicts.
+                                • **UDP 8081 (Workstation Forwarder):** Windows Workstation → Unreal Engine 5.9 (`AbuXR.uplugin` plugin). Allows both apps to run on the same PC without port conflicts.
                                 • **UDP 5004 (RTP Video Stream):** Hardware H.264/HEVC video with RFC 5285 (`0xBEDE`) 16-byte SMPTE BCD + TAI header extensions.
                                 • **UDP 50320 & 50319 (Abu Clock):** `ABU_ECO_V1` auto-discovery + Stratum-1 SNTP (`50320`) and Future-Time Multi-Sensor Capture Barrier (`50319`).
                                 • **UDP 53530 (UE5 Discovery):** `ABU_UE5_DISCOVER_V1` zero-config handshake between Windows and Unreal Engine 5.
@@ -112,9 +112,9 @@ struct AcademyView: View {
                                 icon: "tv.and.mediabox.fill",
                                 color: .blue,
                                 content: """
-                                • **LiveLinkAbuTrack UE5 Plugin:** Receives 6-DOF camera transforms, lens focal length, radial distortion (`K1/K2`), and SMPTE ST 2059-2 timecode directly in Unreal Engine 5.
+                                • **AbuXR.uplugin (UE 5.9+ Plugin):** Receives 6-DOF camera transforms, lens focal length, radial distortion (`K1/K2`), and SMPTE ST 2059-2 timecode directly in Unreal Engine 5.9.
                                 
-                                • **1-Click Timecode & Genlock Setup:** In UE5's Live Link panel, click **1-Click Setup Timecode & Genlock** to bind `UAbuClockTimecodeProvider` and `UAbuClockGenlockCustomTimeStep` to `GEngine` with instant toast confirmation and live UDP stream health monitoring.
+                                • **1-Click Timecode & Genlock Setup:** In UE5's Live Link panel, click **Configure UE5 TimecodeProvider & Genlock (1-Click)** to bind `UAbuClockTimecodeProvider` and `UAbuClockCustomTimeStep` to `GEngine` with instant toast confirmation and live UDP stream health monitoring.
                                 """
                             )
                         }

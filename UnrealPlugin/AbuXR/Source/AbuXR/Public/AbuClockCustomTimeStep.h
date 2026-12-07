@@ -13,7 +13,7 @@
  * (< 5 us software jitter) without requiring paid proprietary NIC licenses.
  */
 UCLASS(Blueprintable, EditInlineNew, meta = (DisplayName = "Abu Clock Deterministic Spinlock CustomTimeStep"))
-class LIVELINKABUTRACK_API UAbuClockCustomTimeStep : public UEngineCustomTimeStep
+class ABUXR_API UAbuClockCustomTimeStep : public UEngineCustomTimeStep
 {
 	GENERATED_BODY()
 
@@ -30,10 +30,11 @@ public:
 
 	virtual bool Initialize(class UEngine* InEngine) override;
 	virtual void Shutdown(class UEngine* InEngine) override;
-	virtual bool Execute(class UEngine* InEngine) override;
+	virtual bool UpdateTimeStep(class UEngine* InEngine) override;
 	virtual ECustomTimeStepSynchronizationState GetSynchronizationState() const override;
 
 private:
 	AbuClockOpaqueHandle* NativeClockHandle = nullptr;
 	ECustomTimeStepSynchronizationState State = ECustomTimeStepSynchronizationState::Closed;
+	double LastUpdatePlatformSeconds = 0.0;
 };

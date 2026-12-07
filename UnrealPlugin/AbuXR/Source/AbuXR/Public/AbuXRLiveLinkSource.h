@@ -8,28 +8,62 @@
 #include "LiveLinkSourceSettings.h"
 #include "UObject/WeakObjectPtr.h"
 #include "AbuClockFFI.h"
-#include "LiveLinkAbuTrackVersion.h"
+#include "AbuXRVersion.h"
 
 // Standard Unreal reflection header
-#include "LiveLinkAbuTrackSource.generated.h"
+#include "AbuXRLiveLinkSource.generated.h"
+
+class FSocket;
+class FRunnableThread;
+struct FPropertyChangedEvent;
+
+USTRUCT()
+struct ABUXR_API FAbuXRConnectionSettings
+{
+	GENERATED_BODY()
+
+	// Local interface IP to bind on (0.0.0.0 listens on all interfaces, including 127.0.0.1 and LAN).
+	UPROPERTY(EditAnywhere, Category = "Abu XR Connection")
+	FString BindIPAddress = TEXT("0.0.0.0");
+
+	// UDP port to listen on (8081 = Abu XR Desktop Forwarder default; 8080 = Direct iOS stream).
+	UPROPERTY(EditAnywhere, Category = "Abu XR Connection", meta = (ClampMin = "1024", ClampMax = "65535"))
+	int32 UDPPort = 8081;
+
+	// Live Link subject name exposed to CineCameraActor -> LiveLinkComponentController.
+	UPROPERTY(EditAnywhere, Category = "Abu XR Connection")
+	FName SubjectName = FName(TEXT("AbuXR"));
+};
 
 UCLASS()
-class LIVELINKABUTRACK_API ULiveLinkAbuTrackSourceSettings : public ULiveLinkSourceSettings
+class ABUXR_API UAbuXRLiveLinkSourceSettings : public ULiveLinkSourceSettings
 {
 	GENERATED_BODY()
 
 public:
-	// The UDP port used to listen for tracking packets from Abu Track (iOS / Windows).
+	// Local IPv4 interface to bind for incoming UDP packets (0.0.0.0 listens on all adapters + localhost).
+	UPROPERTY(EditAnywhere, Category = "01 | Connection Settings", meta = (
+		DisplayName = "Bind IPv4 Address",
+		ToolTip = "Local network interface to bind the UDP socket to. Leave as 0.0.0.0 to accept packets from both Abu XR Desktop (127.0.0.1) and remote LAN devices."))
+	FString BindIPAddress = TEXT("0.0.0.0");
+
+	// The UDP port used to listen for tracking packets from Abu XR Desktop (8081) or iOS (8080).
 	UPROPERTY(EditAnywhere, Category = "01 | Connection Settings", meta = (
 		DisplayName = "UDP Telemetry Port",
-		ToolTip = "Local UDP port to receive 6DoF camera tracking packets from Abu Track & Scan (default: 8080 direct from iOS, or 8081 forwarded from Desktop Workstation).",
+		ToolTip = "Local UDP port to receive 6DoF camera tracking packets from Abu XR (default: 8081 forwarded from Abu XR Desktop Workstation, or 8080 direct from Abu XR iOS).",
 		ClampMin = "1024", ClampMax = "65535"))
-	int32 Port = 8080;
+	int32 Port = 8081;
+
+	// Live Link Subject Name registered in Unreal Engine.
+	UPROPERTY(EditAnywhere, Category = "01 | Connection Settings", meta = (
+		DisplayName = "Live Link Subject Name",
+		ToolTip = "Subject name registered in Unreal Engine Live Link (default: AbuXR). Match this in your CineCameraActor's LiveLinkComponentController."))
+	FName SubjectName = FName(TEXT("AbuXR"));
 
 	// Abu Clock Master IP for ecosystem registration & timecode fallback.
 	UPROPERTY(EditAnywhere, Category = "02 | AbuClock ST 2059 Sync", meta = (
 		DisplayName = "Abu Clock Master IP",
-		ToolTip = "IPv4 address of the Abu Clock Master node (use 127.0.0.1 if the Abu Track Desktop Workstation or Abu Clock daemon runs on this PC)."))
+		ToolTip = "IPv4 address of the Abu Clock Master node (use 127.0.0.1 if the Abu XR Desktop Workstation or Abu Clock daemon runs on this PC)."))
 	FString AbuClockMasterHost = TEXT("127.0.0.1");
 
 	// Abu Clock REST API port (default 7878).
@@ -64,25 +98,25 @@ public:
 		ClampMin = "1.0", ClampMax = "1000.0", EditCondition = "!bUseLiveFocalLength"))
 	float FocalLengthOverride = 24.0f;
 
-	// Toggle whether to use the live focal length streamed from the iOS device or manual override.
+	// Toggle whether to use the live focal length streamed from the iOS/Desktop device or manual override.
 	UPROPERTY(EditAnywhere, Category = "03 | Camera & Lens Calibration", meta = (
 		DisplayName = "Use Live Streamed Focal Length",
-		ToolTip = "When enabled, dynamically drives the CineCamera focal length from the live optical intrinsics streamed by the iOS/Workstation rig."))
+		ToolTip = "When enabled, dynamically drives the CineCamera focal length from the live optical intrinsics streamed by the Abu XR iOS/Desktop rig."))
 	bool bUseLiveFocalLength = true;
 
-	// Live focal length received from the iOS device (in millimeters).
+	// Live focal length received from the device (in millimeters).
 	UPROPERTY(VisibleAnywhere, Category = "03 | Camera & Lens Calibration", meta = (
 		DisplayName = "Live Focal Length (mm)",
 		ToolTip = "Real-time focal length (in millimeters) unpacked from the active telemetry stream."))
 	float LiveFocalLength = 24.0f;
 
-	// Radial lens distortion parameter K1 received from the iOS device.
+	// Radial lens distortion parameter K1 received from the device.
 	UPROPERTY(VisibleAnywhere, Category = "03 | Camera & Lens Calibration", meta = (
 		DisplayName = "Radial Distortion K1",
 		ToolTip = "Real-time Brown-Conrady primary radial distortion coefficient K1 received from the calibrated lens profile."))
 	float K1 = 0.0f;
 
-	// Radial lens distortion parameter K2 received from the iOS device.
+	// Radial lens distortion parameter K2 received from the device.
 	UPROPERTY(VisibleAnywhere, Category = "03 | Camera & Lens Calibration", meta = (
 		DisplayName = "Radial Distortion K2",
 		ToolTip = "Real-time Brown-Conrady secondary radial distortion coefficient K2 received from the calibrated lens profile."))
@@ -91,7 +125,7 @@ public:
 	// Detected wire protocol (Enriched JSON, FreeD 0xD1, SMPTE FreeD-TC 0xD2, OpenTrackIO OTrk).
 	UPROPERTY(VisibleAnywhere, Category = "04 | Live Telemetry Diagnostics", meta = (
 		DisplayName = "Detected Wire Protocol",
-		ToolTip = "Automatically detected packet format: Enriched JSON, FreeD 0xD1 (29B), FreeD-TC 0xD2 (37B/41B), or OpenTrackIO (OTrk)."))
+		ToolTip = "Automatically detected packet format: Enriched JSON, FreeD 0xD1 (29B/37B), FreeD-TC 0xD2 (41B), or OpenTrackIO (OTrk)."))
 	FString ActiveProtocol = TEXT("Waiting...");
 
 	// Live SMPTE ST 12-1 / ST 2059-2 timecode string stamped onto SceneTime.
@@ -118,7 +152,7 @@ public:
 		ToolTip = "Continuous sub-frame phase progress (0.0 to 1.0) within the current SMPTE frame interval."))
 	float LiveSubframePhase = 0.0f;
 
-	// Sender clock lock state (LOCKED_MASTER, FIELD_MASTER, HOLDOVER, etc.).
+	// Sender clock lock state (LOCKED_MASTER, WORKSTATION_MASTER, HOLDOVER, etc.).
 	UPROPERTY(VisibleAnywhere, Category = "04 | Live Telemetry Diagnostics", meta = (
 		DisplayName = "Abu Clock Lock State",
 		ToolTip = "Synchronization lock status reported by the sender's Abu Clock engine (LOCKED, MASTER, HOLDOVER, or FREERUN)."))
@@ -133,7 +167,7 @@ public:
 	// Indicates whether upstream lever-arm / origin / pitch offsets were already applied by iOS or Desktop Workstation.
 	UPROPERTY(VisibleAnywhere, Category = "04 | Live Telemetry Diagnostics", meta = (
 		DisplayName = "Upstream Offsets Applied",
-		ToolTip = "True when incoming telemetry packets already carry Lever-Arm, World Origin, or Pitch Offset compensation from iOS or Desktop Workstation."))
+		ToolTip = "True when incoming telemetry packets already carry Lever-Arm, World Origin, or Pitch Offset compensation from Abu XR iOS or Desktop Workstation."))
 	bool bUpstreamOffsetsApplied = false;
 
 	// Non-serialized runtime heartbeat timestamp (FPlatformTime::Seconds) and Genlock status
@@ -151,14 +185,12 @@ public:
 	void ConfigureEngineTimecodeAndGenlock();
 };
 
-class FSocket;
-class FRunnableThread;
-
-class LIVELINKABUTRACK_API FLiveLinkAbuTrackSource : public ILiveLinkSource, public FRunnable
+class ABUXR_API FAbuXRLiveLinkSource : public ILiveLinkSource, public FRunnable
 {
 public:
-	FLiveLinkAbuTrackSource(int32 InPort);
-	virtual ~FLiveLinkAbuTrackSource() override;
+	explicit FAbuXRLiveLinkSource(const FAbuXRConnectionSettings& InConnectionSettings);
+	explicit FAbuXRLiveLinkSource(int32 InPort);
+	virtual ~FAbuXRLiveLinkSource() override;
 
 	// ILiveLinkSource interface
 	virtual void ReceiveClient(ILiveLinkClient* InClient, FGuid InSourceGuid) override;
@@ -166,10 +198,12 @@ public:
 	virtual bool RequestSourceShutdown() override;
 	virtual void InitializeSettings(ULiveLinkSourceSettings* Settings) override;
 	virtual TSubclassOf<ULiveLinkSourceSettings> GetSettingsClass() const override;
-	
+	virtual void OnSettingsChanged(ULiveLinkSourceSettings* Settings, const FPropertyChangedEvent& PropertyChangedEvent) override;
+
 	virtual FText GetSourceType() const override;
 	virtual FText GetSourceMachineName() const override;
 	virtual FText GetSourceStatus() const override;
+	virtual FText GetSourceToolTip() const override;
 
 	// FRunnable interface (receiver thread)
 	virtual uint32 Run() override;
@@ -215,16 +249,17 @@ private:
 	// Core state
 	ILiveLinkClient* LiveLinkClient;
 	FGuid SourceGuid;
+	FString BindIPAddress;
 	int32 UDPPort;
-	
+
 	FSocket* Socket;
 	FRunnableThread* Thread;
 	FThreadSafeBool bIsRunning;
-	
+
 	FName SubjectName;
 	bool bSubjectRegistered;
 	TAtomic<int64> TotalReceivedPackets;
 	TAtomic<double> LastPacketPlatformSeconds;
 
-	TWeakObjectPtr<ULiveLinkAbuTrackSourceSettings> SavedSettings;
+	TWeakObjectPtr<UAbuXRLiveLinkSourceSettings> SavedSettings;
 };
