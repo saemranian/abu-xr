@@ -1,0 +1,9 @@
+schema_version = "1.0.0"
+id = "abu_xr_live_usd"
+version = "0.1.1"
+name = "Abu XR Live USD Sync"
+tagline = "Stream Blender scenes, primitives, and semantic BG/FG tags live to Abu XR Studio"
+maintainer = "Abu Ecosystem"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:MIT"]

@@ -2,6 +2,10 @@
 
 #include "abuxr/abu_clock_client.h"
 #include "abuxr/pose_ring_buffer.h"
+#include "abuxr/render/scene_renderer.h"
+#include "abuxr/scene/blender_sync_server.h"
+#include "abuxr/scene/scene_types.h"
+#include "abuxr/scene/usd_scene_loader.h"
 #include "abuxr/sdi_device.h"
 #include "abuxr/types.h"
 #include "abuxr/vulkan_context.h"
@@ -39,6 +43,8 @@ private:
     void renderFrame();
     void drawTopMasterBar();
     void drawDockspaceAndPanels();
+    void drawCore3DViewPanel();
+    void drawUsdScenePanel();
     void drawLiveMonitorPanel();
     void drawSdiIoPanel();
     void drawTrackingPanel();
@@ -68,6 +74,18 @@ private:
     std::unique_ptr<TrackingReceiver> tracking_rx_;
     SharedGpuFrame live_frame_;
     VkDescriptorSet live_frame_imgui_tex_ = VK_NULL_HANDLE;
+
+    SceneManager scene_;
+    UsdFileWatcher usd_watcher_;
+    std::unique_ptr<BlenderSyncServer> blender_sync_;
+    SceneRenderer scene_renderer_;
+    VkDescriptorSet scene_view_imgui_tex_ = VK_NULL_HANDLE;
+    RenderParams render_params_{};
+    RenderStats render_stats_{};
+    char usd_path_buf_[512] = "";
+    bool usd_auto_watch_ = false;
+    int blender_port_ = 8090;
+    std::string scene_status_msg_;
 
     std::unique_ptr<SyntheticSdiDevice> synthetic_sdi_;
     std::unique_ptr<DeckLinkBackend> decklink_sdi_;

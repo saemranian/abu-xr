@@ -102,6 +102,33 @@ int StudioApp::runHeadlessSelftest() {
               << static_cast<int>(px[3]) << ")\n";
 
     sdi.stop();
+
+    // Phase 2: Core 3D SceneRenderer BG + FG MRT + 3D Camera Card + Zero-Copy CUDA AOV Export
+    SceneManager scene;
+    SceneRenderer renderer;
+    if (!renderer.initialize(vk, 1280, 720)) {
+        std::cerr << "[FAIL] SceneRenderer initialization failed.\n";
+        return 7;
+    }
+    RenderParams rparams{};
+    rparams.camera_mode = ViewportCameraMode::CameraComposition;
+    rparams.export_cuda_aovs = true;
+    RenderStats rstats{};
+    if (!renderer.renderAllPasses(scene, meta.aligned_pose, frame, rparams, rstats)) {
+        std::cerr << "[FAIL] SceneRenderer::renderAllPasses failed.\n";
+        return 8;
+    }
+    const auto aovs = renderer.cudaAovs();
+    if (!aovs.bg_beauty_rgba8 || !aovs.bg_depth_r32f || !aovs.bg_id_r32u ||
+        !aovs.fg_beauty_rgba8 || !aovs.fg_depth_r32f || !aovs.fg_id_r32u) {
+        std::cerr << "[FAIL] Zero-copy CUDA AOV pointers missing.\n";
+        return 9;
+    }
+    std::cout << "[OK] SceneRenderer MRT (1280x720 BG+FG+VP + CUDA AOVs): " << rstats.total_ms
+              << " ms (MRT=" << rstats.render_mrt_ms << " ms, CUDA Copy=" << rstats.cuda_export_ms
+              << " ms, BG=" << rstats.bg_draw_calls << ", FG=" << rstats.fg_draw_calls << ")\n";
+
+    renderer.shutdown();
     frame.destroy();
     vk.shutdown();
     clock.shutdown();
@@ -135,6 +162,21 @@ int StudioApp::runInteractive() {
         live_frame_.displayImageView(),
         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
     );
+
+    if (!scene_renderer_.initialize(vk_, 1280, 720)) {
+        std::cerr << "[AbuXR] Failed to initialize SceneRenderer.\n";
+        cleanupAll();
+        return 5;
+    }
+    scene_view_imgui_tex_ = ImGui_ImplVulkan_AddTexture(
+        scene_renderer_.displaySampler(),
+        scene_renderer_.displayImageView(),
+        VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+    );
+
+    blender_sync_ = std::make_unique<BlenderSyncServer>(scene_);
+    blender_sync_->start(static_cast<uint16_t>(blender_port_));
+    scene_status_msg_ = "Default VP Stage loaded (BG + ShadowCatcher + Reflector + FG Pillars)";
 
     tracking_rx_ = std::make_unique<TrackingReceiver>(pose_ring_, clock_);
     tracking_rx_->start(static_cast<uint16_t>(tracking_port_));
@@ -429,6 +471,17 @@ void StudioApp::tickPipeline() {
     if (active_sdi_source_ == 0 && synthetic_sdi_) {
         synthetic_sdi_->acquireNextFrame(live_frame_, pose_ring_, tracking_delay_ms_, latest_meta_);
     }
+    if (usd_auto_watch_ && usd_watcher_.checkModified()) {
+        std::string err;
+        if (UsdSceneLoader::loadFromFile(usd_watcher_.path(), scene_, err)) {
+            scene_status_msg_ = "Hot-reloaded USD: " + usd_watcher_.path();
+        } else {
+            scene_status_msg_ = "USD reload error: " + err;
+        }
+    }
+    if (scene_renderer_.isInitialized()) {
+        scene_renderer_.renderAllPasses(scene_, latest_meta_.aligned_pose, live_frame_, render_params_, render_stats_);
+    }
 }
 
 void StudioApp::renderFrame() {
@@ -524,20 +577,192 @@ void StudioApp::drawTopMasterBar() {
     ImGui::Text("%s (CUDA #%d)", gpu.cuda_device_name.c_str(), gpu.cuda_device_index);
     ImGui::Separator();
 
-    ImGui::Text("GPU: %.2f ms (K %.2f + B %.2f)",
+    ImGui::Text("SDI GPU: %.2f ms | 3D MRT: %.2f ms",
                 latest_meta_.gpu_kernel_ms + latest_meta_.gpu_blit_ms,
-                latest_meta_.gpu_kernel_ms,
-                latest_meta_.gpu_blit_ms);
+                render_stats_.total_ms);
 
     ImGui::EndMainMenuBar();
 }
 
 void StudioApp::drawDockspaceAndPanels() {
     ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport());
+    drawCore3DViewPanel();
+    drawUsdScenePanel();
     drawLiveMonitorPanel();
     drawSdiIoPanel();
     drawTrackingPanel();
     drawClusterRoadmapPanel();
+}
+
+void StudioApp::drawCore3DViewPanel() {
+    ImGui::Begin("Core 3D View");
+
+    int cam_mode = static_cast<int>(render_params_.camera_mode);
+    if (ImGui::RadioButton("Director 3D", &cam_mode, 0)) {
+        render_params_.camera_mode = ViewportCameraMode::DirectorOrbit;
+    }
+    ImGui::SameLine();
+    if (ImGui::RadioButton("Camera Comp", &cam_mode, 1)) {
+        render_params_.camera_mode = ViewportCameraMode::CameraComposition;
+    }
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(165.0f);
+    int inspect = static_cast<int>(render_params_.inspect_mode);
+    const char* pass_items =
+        "Composite\0BG Beauty\0FG Beauty\0BG Linear Depth\0FG Linear Depth\0"
+        "BG Semantic ID\0FG Semantic ID\0World Normals\0FG Holdout Alpha\0";
+    if (ImGui::Combo("Pass", &inspect, pass_items)) {
+        render_params_.inspect_mode = static_cast<PassInspectMode>(inspect);
+    }
+
+    ImGui::Checkbox("Masked Camera in 3D", &render_params_.show_camera_card);
+    ImGui::SameLine();
+    ImGui::Checkbox("Frustum", &render_params_.show_camera_frustum);
+    ImGui::SameLine();
+    ImGui::Checkbox("Grid", &render_params_.show_stage_grid);
+    ImGui::SameLine();
+    ImGui::Checkbox("Export CUDA AOVs", &render_params_.export_cuda_aovs);
+    ImGui::SameLine();
+    if (ImGui::Button("Reset Orbit")) {
+        render_params_.orbit_yaw_deg = 28.0f;
+        render_params_.orbit_pitch_deg = -18.0f;
+        render_params_.orbit_distance_m = 6.2f;
+        render_params_.orbit_target_m = { 0.0f, 1.0f, 0.0f };
+    }
+
+    ImGui::TextDisabled("MRT %ux%u | Total %.2f ms (Render %.2f + CUDA Export %.2f) | BG=%u FG=%u",
+                        render_stats_.width, render_stats_.height,
+                        render_stats_.total_ms, render_stats_.render_mrt_ms, render_stats_.cuda_export_ms,
+                        render_stats_.bg_draw_calls, render_stats_.fg_draw_calls);
+
+    const ImVec2 avail = ImGui::GetContentRegionAvail();
+    if (scene_view_imgui_tex_ != VK_NULL_HANDLE && avail.x > 16.0f && avail.y > 16.0f) {
+        const float aspect = static_cast<float>(scene_renderer_.width()) / std::max(1U, scene_renderer_.height());
+        float draw_w = avail.x;
+        float draw_h = draw_w / aspect;
+        if (draw_h > avail.y) {
+            draw_h = avail.y;
+            draw_w = draw_h * aspect;
+        }
+        const ImVec2 cursor = ImGui::GetCursorPos();
+        ImGui::SetCursorPos(ImVec2(cursor.x + (avail.x - draw_w) * 0.5f, cursor.y + (avail.y - draw_h) * 0.5f));
+        ImGui::Image(reinterpret_cast<ImTextureID>(scene_view_imgui_tex_), ImVec2(draw_w, draw_h));
+
+        if (ImGui::IsItemHovered() && render_params_.camera_mode == ViewportCameraMode::DirectorOrbit) {
+            ImGuiIO& io = ImGui::GetIO();
+            if (ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+                render_params_.orbit_yaw_deg -= io.MouseDelta.x * 0.35f;
+                render_params_.orbit_pitch_deg = std::clamp(render_params_.orbit_pitch_deg - io.MouseDelta.y * 0.35f, -85.0f, 85.0f);
+            }
+            if (ImGui::IsMouseDragging(ImGuiMouseButton_Right) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {
+                const float yaw = glm::radians(render_params_.orbit_yaw_deg);
+                const glm::vec3 right(std::cos(yaw), 0.0f, -std::sin(yaw));
+                const float scale = render_params_.orbit_distance_m * 0.0018f;
+                render_params_.orbit_target_m -= right * (io.MouseDelta.x * scale);
+                render_params_.orbit_target_m.y += io.MouseDelta.y * scale;
+            }
+            if (std::abs(io.MouseWheel) > 0.001f) {
+                render_params_.orbit_distance_m = std::clamp(
+                    render_params_.orbit_distance_m * std::pow(0.88f, io.MouseWheel), 0.8f, 35.0f);
+            }
+        }
+    }
+    ImGui::End();
+}
+
+void StudioApp::drawUsdScenePanel() {
+    ImGui::Begin("USD Scene & Blender Sync");
+
+    if (blender_sync_) {
+        ImGui::TextColored(
+            blender_sync_->isRunning() ? ImVec4(0.063f, 0.725f, 0.506f, 1.0f) : ImVec4(0.94f, 0.27f, 0.27f, 1.0f),
+            "Blender Live Sync TCP:%u (%s)",
+            blender_sync_->port(),
+            blender_sync_->isRunning() ? "LISTENING" : "OFF"
+        );
+        ImGui::SameLine();
+        ImGui::TextDisabled("Pkts: %llu | Clients: %u",
+                            static_cast<unsigned long long>(blender_sync_->packetsReceived()),
+                            blender_sync_->activeClients());
+    }
+
+    ImGui::InputText("USD Path", usd_path_buf_, sizeof(usd_path_buf_));
+    if (ImGui::Button("Load USD")) {
+        std::string err;
+        if (UsdSceneLoader::loadFromFile(usd_path_buf_, scene_, err)) {
+            usd_watcher_.setPath(usd_path_buf_);
+            scene_status_msg_ = std::string("Loaded USD: ") + usd_path_buf_;
+        } else {
+            scene_status_msg_ = "USD Load Failed: " + err;
+        }
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Default VP Stage")) {
+        scene_.loadDefaultVpStage();
+        scene_status_msg_ = "Restored Default VP Stage";
+    }
+    ImGui::SameLine();
+    ImGui::Checkbox("Auto-Watch", &usd_auto_watch_);
+    if (!scene_status_msg_.empty()) {
+        ImGui::TextWrapped("%s", scene_status_msg_.c_str());
+    }
+
+    ImGui::Separator();
+    ImGui::Text("3D Masked Camera Card (Actor Plane)");
+    auto& card = scene_.actorCard();
+    ImGui::Checkbox("Enable Actor Card", &card.enabled);
+    ImGui::SameLine();
+    ImGui::Checkbox("Face Camera", &card.face_camera);
+    ImGui::DragFloat3("Actor Pos (m)", &card.position_m.x, 0.02f, -20.0f, 20.0f);
+    ImGui::SliderFloat("Actor Height (m)", &card.height_m, 0.5f, 4.0f);
+    int kmode = static_cast<int>(card.key_mode);
+    if (ImGui::Combo("Preview Keyer", &kmode, "Opaque\0Green CYC Chroma Key\0Dark-BG Matte Preview\0")) {
+        card.key_mode = static_cast<uint32_t>(kmode);
+    }
+    if (card.key_mode == 1) {
+        ImGui::SliderFloat("Green Threshold", &card.chroma_thresh, 0.02f, 0.45f);
+    }
+    ImGui::Checkbox("Auto Depth-Split BG/FG", &card.auto_depth_split);
+
+    ImGui::Separator();
+    ImGui::Text("Scene Outliner & Semantic IDs");
+    if (ImGui::BeginTable("scene_outliner", 4, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY, ImVec2(0, 210))) {
+        ImGui::TableSetupColumn("Vis", ImGuiTableColumnFlags_WidthFixed, 36.0f);
+        ImGui::TableSetupColumn("Object");
+        ImGui::TableSetupColumn("Layer", ImGuiTableColumnFlags_WidthFixed, 105.0f);
+        ImGui::TableSetupColumn("SemID", ImGuiTableColumnFlags_WidthFixed, 64.0f);
+        ImGui::TableHeadersRow();
+
+        scene_.mutateObjects([](std::vector<SceneObject>& objs) -> bool {
+            bool changed = false;
+            for (auto& obj : objs) {
+                ImGui::PushID(static_cast<int>(obj.object_id));
+                ImGui::TableNextRow();
+                ImGui::TableSetColumnIndex(0);
+                if (ImGui::Checkbox("##vis", &obj.visible)) changed = true;
+                ImGui::TableSetColumnIndex(1);
+                ImGui::Text("%s", obj.name.c_str());
+                ImGui::TableSetColumnIndex(2);
+                int layer = static_cast<int>(obj.layer);
+                ImGui::SetNextItemWidth(-1.0f);
+                if (ImGui::Combo("##lyr", &layer, "BG\0FG\0ShadowCatcher\0Reflector\0Occluder\0")) {
+                    obj.layer = static_cast<SceneLayerTag>(layer);
+                    changed = true;
+                }
+                ImGui::TableSetColumnIndex(3);
+                int sid = static_cast<int>(obj.semantic_id);
+                ImGui::SetNextItemWidth(-1.0f);
+                if (ImGui::InputInt("##sid", &sid, 0, 0)) {
+                    obj.semantic_id = static_cast<uint16_t>(std::clamp(sid, 1, 65000));
+                    changed = true;
+                }
+                ImGui::PopID();
+            }
+            return changed;
+        });
+        ImGui::EndTable();
+    }
+    ImGui::End();
 }
 
 void StudioApp::drawLiveMonitorPanel() {
@@ -689,6 +914,7 @@ void StudioApp::drawClusterRoadmapPanel() {
 }
 
 void StudioApp::cleanupAll() {
+    if (blender_sync_) blender_sync_->stop();
     if (synthetic_sdi_) synthetic_sdi_->stop();
     if (decklink_sdi_) decklink_sdi_->stop();
     if (tracking_rx_) tracking_rx_->stop();
@@ -698,6 +924,10 @@ void StudioApp::cleanupAll() {
     }
 
     if (imgui_initialized_) {
+        if (scene_view_imgui_tex_ != VK_NULL_HANDLE) {
+            ImGui_ImplVulkan_RemoveTexture(scene_view_imgui_tex_);
+            scene_view_imgui_tex_ = VK_NULL_HANDLE;
+        }
         if (live_frame_imgui_tex_ != VK_NULL_HANDLE) {
             ImGui_ImplVulkan_RemoveTexture(live_frame_imgui_tex_);
             live_frame_imgui_tex_ = VK_NULL_HANDLE;
@@ -708,6 +938,7 @@ void StudioApp::cleanupAll() {
         imgui_initialized_ = false;
     }
 
+    scene_renderer_.shutdown();
     live_frame_.destroy();
 
     if (vk_.device() != VK_NULL_HANDLE) {

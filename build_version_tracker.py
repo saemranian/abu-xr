@@ -22,8 +22,6 @@ def increment_4part_version(version_str: str, component: str) -> str:
         return "0.1.0.2"
     if component == "ue_plugin" and v in ("1.0.0", "0.0.0.0", ""):
         return "0.0.0.1"
-    if component == "studio" and v in ("0.0.0.0", ""):
-        return "0.0.0.1"
     if component == "ios" and v in ("0.0.7", "0.0.7.0", ""):
         return "0.0.7.1"
 
@@ -87,6 +85,7 @@ BUILD = {win_data["build"]}
 BUILD_TIME = "{win_data["last_build_time"]}"
 """)
     print(f"Generated DesktopSync/version_info.py -> v{win_data['version']} (Build {win_data['build']})")
+    sync_studio_files(root_dir, win_data)
 
 
 def sync_ue_files(root_dir: str, ue_data: dict):
@@ -205,12 +204,6 @@ def update_versions(target: str = "all", task: str = "Version bump"):
             "build": 0,
             "last_build_time": "2026-06-03 22:39:23"
         }
-    if "studio" not in data:
-        data["studio"] = {
-            "version": "0.0.0.0",
-            "build": 0,
-            "last_build_time": "2026-12-09 00:00:00"
-        }
     if "history" not in data or not isinstance(data["history"], list):
         data["history"] = []
 
@@ -218,14 +211,12 @@ def update_versions(target: str = "all", task: str = "Version bump"):
     changelog_entries = []
 
     targets = []
-    if target in ("win", "desktop", "all"):
+    if target in ("win", "desktop", "studio", "all"):
         targets.append(("desktop", "Windows Workstation (Abu XR)"))
     if target in ("ios", "all"):
         targets.append(("ios", "iOS App (Abu XR)"))
     if target in ("ue", "ue_plugin", "all"):
         targets.append(("ue_plugin", "UE5 Plugin (AbuXR)"))
-    if target in ("studio", "all"):
-        targets.append(("studio", "Abu XR Studio (Native C++/Vulkan)"))
 
     for comp_key, comp_label in targets:
         old_ver = data[comp_key].get("version", "")
@@ -261,8 +252,6 @@ def update_versions(target: str = "all", task: str = "Version bump"):
         sync_ios_files(root_dir, data["ios"])
     if any(t[0] == "ue_plugin" for t in targets):
         sync_ue_files(root_dir, data["ue_plugin"])
-    if any(t[0] == "studio" for t in targets):
-        sync_studio_files(root_dir, data["studio"])
 
     if changelog_entries:
         append_changelog(root_dir, changelog_entries)

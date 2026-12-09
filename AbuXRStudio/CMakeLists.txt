@@ -27,6 +27,7 @@ if(MSVC)
 endif()
 
 find_package(CUDAToolkit REQUIRED)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 # Optional Blackmagic DeckLink SDK detection
 set(ABUXR_DECKLINK_SDK_DIR "$ENV{ABUXR_DECKLINK_SDK_DIR}" CACHE PATH "Path to Blackmagic DeckLink SDK Win/include")
@@ -130,6 +131,27 @@ target_compile_definitions(imgui_vk PUBLIC
 target_link_libraries(imgui_vk PUBLIC glfw volk Vulkan::Headers)
 
 # -----------------------------------------------------------------------------
+# HLSL 6.0 -> Vulkan 1.3 SPIR-V Header Generation
+# -----------------------------------------------------------------------------
+set(ABUXR_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/shaders")
+set(ABUXR_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
+set(ABUXR_SPV_HEADER "${ABUXR_GENERATED_DIR}/spv_shaders.h")
+
+file(GLOB ABUXR_HLSL_FILES CONFIGURE_DEPENDS "${ABUXR_SHADER_DIR}/*.hlsl")
+
+add_custom_command(
+    OUTPUT "${ABUXR_SPV_HEADER}"
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/embed_spv.py"
+            --shader-dir "${ABUXR_SHADER_DIR}"
+            --output "${ABUXR_SPV_HEADER}"
+            --tools-dir "${CMAKE_BINARY_DIR}/_tools/dxc"
+    DEPENDS ${ABUXR_HLSL_FILES} "${CMAKE_CURRENT_SOURCE_DIR}/../scripts/embed_spv.py"
+    COMMENT "Compiling AbuXRStudio HLSL shaders to Vulkan 1.3 SPIR-V"
+    VERBATIM
+)
+add_custom_target(abuxr_shaders DEPENDS "${ABUXR_SPV_HEADER}")
+
+# -----------------------------------------------------------------------------
 # Core Engine Static Library (abuxr_core)
 # -----------------------------------------------------------------------------
 add_library(abuxr_core STATIC
@@ -140,10 +162,15 @@ add_library(abuxr_core STATIC
     src/gpu/vulkan_cuda_interop.cu
     src/sdi/decklink_backend.cpp
     src/sdi/synthetic_sdi_device.cpp
+    src/scene/usd_scene_loader.cpp
+    src/scene/blender_sync_server.cpp
+    src/render/scene_renderer.cpp
 )
+add_dependencies(abuxr_core abuxr_shaders)
 
 target_include_directories(abuxr_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${ABUXR_GENERATED_DIR}
     ${volk_SOURCE_DIR}
 )
 
@@ -154,6 +181,7 @@ endif()
 target_compile_definitions(abuxr_core PUBLIC
     VK_NO_PROTOTYPES
     VK_USE_PLATFORM_WIN32_KHR
+    GLM_FORCE_DEPTH_ZERO_TO_ONE
     ABUXR_HAS_DECKLINK_SDK=${ABUXR_HAS_DECKLINK_SDK}
 )
 
@@ -205,3 +233,15 @@ add_executable(test_vulkan_cuda_interop
 )
 target_link_libraries(test_vulkan_cuda_interop PRIVATE abuxr_core)
 add_test(NAME test_vulkan_cuda_interop COMMAND test_vulkan_cuda_interop)
+
+add_executable(test_scene_and_usd
+    tests/test_scene_and_usd.cpp
+)
+target_link_libraries(test_scene_and_usd PRIVATE abuxr_core)
+add_test(NAME test_scene_and_usd COMMAND test_scene_and_usd)
+
+add_executable(test_vulkan_mrt_renderer
+    tests/test_vulkan_mrt_renderer.cpp
+)
+target_link_libraries(test_vulkan_mrt_renderer PRIVATE abuxr_core)
+add_test(NAME test_vulkan_mrt_renderer COMMAND test_vulkan_mrt_renderer)
