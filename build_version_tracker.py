@@ -22,6 +22,8 @@ def increment_4part_version(version_str: str, component: str) -> str:
         return "0.1.0.2"
     if component == "ue_plugin" and v in ("1.0.0", "0.0.0.0", ""):
         return "0.0.0.1"
+    if component == "studio" and v in ("0.0.0.0", ""):
+        return "0.0.0.1"
     if component == "ios" and v in ("0.0.7", "0.0.7.0", ""):
         return "0.0.7.1"
 
@@ -121,6 +123,26 @@ def sync_ue_files(root_dir: str, ue_data: dict):
     print(f"Generated AbuXRVersion.h -> v{ue_data['version']}")
 
 
+def sync_studio_files(root_dir: str, studio_data: dict):
+    version_h_path = os.path.join(
+        root_dir,
+        "AbuXRStudio",
+        "include",
+        "abuxr",
+        "version.h"
+    )
+    os.makedirs(os.path.dirname(version_h_path), exist_ok=True)
+    with open(version_h_path, "w", encoding="utf-8") as f:
+        f.write(f"""// Generated automatically by build_version_tracker.py. Do not edit.
+#pragma once
+
+#define ABUXR_STUDIO_VERSION_STR "{studio_data["version"]}"
+#define ABUXR_STUDIO_BUILD_NUMBER {studio_data["build"]}
+#define ABUXR_STUDIO_BUILD_TIME "{studio_data["last_build_time"]}"
+""")
+    print(f"Generated AbuXRStudio/include/abuxr/version.h -> v{studio_data['version']} (Build {studio_data['build']})")
+
+
 def append_changelog(root_dir: str, entries: list):
     changelog_path = os.path.join(root_dir, "VERSION_CHANGELOG.md")
     if not os.path.exists(changelog_path):
@@ -183,6 +205,12 @@ def update_versions(target: str = "all", task: str = "Version bump"):
             "build": 0,
             "last_build_time": "2026-06-03 22:39:23"
         }
+    if "studio" not in data:
+        data["studio"] = {
+            "version": "0.0.0.0",
+            "build": 0,
+            "last_build_time": "2026-12-09 00:00:00"
+        }
     if "history" not in data or not isinstance(data["history"], list):
         data["history"] = []
 
@@ -196,6 +224,8 @@ def update_versions(target: str = "all", task: str = "Version bump"):
         targets.append(("ios", "iOS App (Abu XR)"))
     if target in ("ue", "ue_plugin", "all"):
         targets.append(("ue_plugin", "UE5 Plugin (AbuXR)"))
+    if target in ("studio", "all"):
+        targets.append(("studio", "Abu XR Studio (Native C++/Vulkan)"))
 
     for comp_key, comp_label in targets:
         old_ver = data[comp_key].get("version", "")
@@ -231,6 +261,8 @@ def update_versions(target: str = "all", task: str = "Version bump"):
         sync_ios_files(root_dir, data["ios"])
     if any(t[0] == "ue_plugin" for t in targets):
         sync_ue_files(root_dir, data["ue_plugin"])
+    if any(t[0] == "studio" for t in targets):
+        sync_studio_files(root_dir, data["studio"])
 
     if changelog_entries:
         append_changelog(root_dir, changelog_entries)
@@ -240,9 +272,9 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Abu XR Per-Component 4-Part Version Tracker")
     parser.add_argument(
         "--target",
-        choices=["win", "desktop", "ios", "ue", "ue_plugin", "all"],
+        choices=["win", "desktop", "ios", "ue", "ue_plugin", "studio", "all"],
         default="all",
-        help="Target component to bump version for (win, ios, ue, or all)."
+        help="Target component to bump version for (win, ios, ue, studio, or all)."
     )
     parser.add_argument(
         "--task",

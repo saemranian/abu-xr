@@ -1,0 +1,24 @@
+# Build outputs & CMake artifacts
+AbuXRStudio/build/
+AbuXRStudio/out/
+build/
+out/
+dist/release_packs/
+
+# Python & logs
+*.pyc
+__pycache__/
+app_logs/
+*.log
+
+# MSVC / IDE / Debug symbols
+.vs/
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.obj
+*.idb
+*.suo
+*.user
+CMakeUserPresets.json
