@@ -8,9 +8,10 @@
 
 | Component | Latest Version | Build | Core Target |
 | :--- | :--- | :--- | :--- |
-| **Windows Workstation (`Abu XR`)** | **`v0.1.1.3`** | `#106` | `DesktopSync/camtrack_desktop_gui.py` & `dist/abu_xr_desktop.exe` |
-| **iOS / iPadOS App (`Abu XR`)** | **`v0.0.8.3`** | `#107` | `Sources/` (`AbuXR` · iPhone 13–17 Pro / Pro Max & LiDAR iPad Pro) |
-| **Unreal Engine 5 Plugin (`AbuXR`)** | **`v0.0.0.5`** | `#5` | `UnrealPlugin/AbuXR/AbuXR.uplugin` (`AbuXR` · UE 5.9+ `LiveLink` + `AbuClock` Timing Engine) |
+| **Abu XR Studio (`C++20 / Vulkan / CUDA`)** | **`v0.1.1.5`** | `#108` | `AbuXRStudio/` (`abu-xr-studio.exe` — 4K24 SDI, OpenUSD/Vulkan MRT, Blender Live Sync, AI VP) |
+| **Windows Workstation (`Legacy Tools`)** | **`v0.1.1.5`** | `#108` | `DesktopSync/camtrack_desktop_gui.py` & `dist/abu_xr_desktop.exe` |
+| **iOS / iPadOS App (`Abu XR`)** | **`v0.0.8.5`** | `#109` | `Sources/` (`AbuXR` · iPhone 13–17 Pro / Pro Max & LiDAR iPad Pro) |
+| **Unreal Engine 5 Plugin (`AbuXR`)** | **`v0.0.0.6`** | `#6` | `UnrealPlugin/AbuXR/AbuXR.uplugin` (`AbuXR` · UE 5.9+ `LiveLink` + `AbuClock` Timing Engine) |
 
 ---
 
@@ -69,7 +70,15 @@
 2. Grant **Camera**, **Location**, **Motion**, **Photo Library**, and **Local Network** permissions.
 3. Open any Abu Page AR link (`/ar-open/<pageId>` or `abuxr://ar?...`) directly in the **AR** tab, or switch to **Track** / **Live** / **Setup** for 60Hz Virtual Production workflows.
 
-### 2. Windows Workstation (`DesktopSync/`)
+### 2. Abu XR Studio — Native C++20 / Vulkan 1.3 / CUDA (`AbuXRStudio/`)
+Next-generation multi-PC 4K24 Virtual Production compositor & 3D OpenUSD MRT engine:
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\build_studio.ps1 -RunTests
+```
+- **Studio Workstation Handoff & Architecture:** See [docs/STUDIO_AGENT_HANDOFF.md](docs/STUDIO_AGENT_HANDOFF.md) and [docs/ABU_XR_STUDIO_MASTER_PLAN.md](docs/ABU_XR_STUDIO_MASTER_PLAN.md).
+- **Blender Live USD Sync:** Install [BlenderBridge/abu_xr_live_usd](BlenderBridge/abu_xr_live_usd/__init__.py) in Blender 4.2+ / 5.2 to stream scenes, primitives, `BG`/`FG` layers, and Semantic IDs live over TCP `8090`.
+
+### 3. Windows Workstation Tools (`DesktopSync/`)
 Run `dist/abu_xr_desktop.exe` or launch directly via Python:
 ```powershell
 python DesktopSync/camtrack_desktop_gui.py
@@ -78,7 +87,7 @@ python DesktopSync/camtrack_desktop_gui.py
 - **01 Live Stage & 02 Composite Monitor:** Receive 60Hz UDP telemetry (`8080`) + RTP H.264/HEVC (`5004`) via Spout2 GPU textures, forward to UE5/Omniverse (`8081`), and connect UE5 Pixel Streaming or NVIDIA Omniverse WebRTC return streams.
 - **03 Photo Sync · 04 Spatial Map · 05 Lens Lab:** Auto-solve Frame-00 slate flash offsets, interpolate DSLR poses via SLERP, clean LiDAR clouds (SOR), calibrate `.atlp` lens profiles, and export to Postshot, Metashape, RealityScan, or COLMAP.
 
-### 3. Unreal Engine 5.9+ Plugin (`UnrealPlugin/AbuXR/AbuXR.uplugin`)
+### 4. Unreal Engine 5.9+ Plugin (`UnrealPlugin/AbuXR/AbuXR.uplugin`)
 1. Copy `UnrealPlugin/AbuXR` into your UE 5.9 project's `Plugins/` directory (containing `AbuXR.uplugin`).
 2. Enable **Abu XR — Live Link & SMPTE ST 2059 Timing** under `Edit -> Plugins`.
 3. In `Window -> Virtual Production -> Live Link`, click `+ Source -> Abu XR Live Link` (`Desktop Forwarder (8081)` or `Direct iOS (8080)`), and click **Configure UE5 TimecodeProvider & Genlock (1-Click)** to bind `AbuClockTimecodeProvider` and `AbuClockCustomTimeStep`.
